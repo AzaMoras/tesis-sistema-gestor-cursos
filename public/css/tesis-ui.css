@@ -284,3 +284,70 @@ html[data-theme="dark"] .sitio-publico .logout-button {
 @media (prefers-reduced-motion: reduce) {
     .sitio-publico :is(.btn, .desktop-links a, .mobile-links a) { transition: none; }
 }
+
+/* Composición de la página principal. */
+.sitio-publico .inicio-publico .hero-section {
+    background: linear-gradient(145deg, var(--page), var(--pale));
+    padding-block: clamp(40px, 7vw, 96px);
+}
+.inicio-publico .hero-grid > div { min-width: 0; }
+.inicio-publico .hero-grid .button-row { margin-bottom: 0; }
+.inicio-imagen {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    box-shadow: var(--shadow);
+    padding: clamp(8px, 1.3vw, 16px);
+}
+.inicio-imagen img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 5 / 3;
+    object-fit: cover;
+    border-radius: 15px;
+}
+.sitio-publico .inicio-publico #modalidades { padding-bottom: clamp(36px, 5vw, 64px); }
+.inicio-publico #beneficios { padding-bottom: clamp(48px, 7vw, 96px); }
+.inicio-publico .inicio-modalidades,
+.inicio-publico .inicio-contacto .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.inicio-publico .inicio-modalidades .feature-card { border-top: 3px solid var(--muted-olive); }
+.inicio-publico .process-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.inicio-publico .process-list li::before {
+    content: counter(paso);
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--pale);
+    font-size: 18px;
+}
+.inicio-cursos-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 16px 24px;
+    margin-bottom: 26px;
+}
+.sitio-publico .inicio-cursos-cabecera .section-heading { margin: 0; }
+.inicio-contacto {
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    margin-bottom: clamp(48px, 7vw, 96px);
+    padding: clamp(18px, 4vw, 44px);
+}
+.inicio-contacto .feature-card { display: flex; flex-direction: column; align-items: flex-start; }
+.sitio-publico .inicio-contacto .feature-card h3 { margin-top: 0; }
+.inicio-contacto .feature-card p { margin-bottom: 18px; }
+.inicio-contacto .feature-card .btn { margin-top: auto; }
+@media (max-width: 980px) {
+    .inicio-publico .process-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+    .inicio-publico .inicio-modalidades,
+    .inicio-publico .process-list,
+    .inicio-publico .inicio-contacto .feature-grid { grid-template-columns: 1fr; }
+}

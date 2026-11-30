@@ -122,4 +122,34 @@ class InicioPublicoTest extends TestCase
         $catalogo = '//footer//ul[@class="footer-links"]/li/a[@href="'.route('cursos.index').'"]';
         self::assertSame(1, $xpath->query($catalogo.'[not(@aria-current) and not('.$activo.')]')->length);
     }
+
+    public function test_inicio_organiza_modalidades_pasos_y_orientacion_en_secciones(): void
+    {
+        $response = $this->get(route('inicio'))->assertOk();
+        $document = new DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
+        $xpath = new DOMXPath($document);
+
+        foreach (['modalidades', 'beneficios', 'como-funciona', 'cursos', 'contacto'] as $id) {
+            $seccion = $xpath->query('//main//section[@id="'.$id.'"]');
+            self::assertSame(1, $seccion->length, $id);
+            $titulo = $seccion->item(0)->getAttribute('aria-labelledby');
+            self::assertSame(1, $xpath->query('.//h2[@id="'.$titulo.'"]', $seccion->item(0))->length, $id);
+        }
+
+        $modalidades = $xpath->query('//section[@id="modalidades"]//article/h3');
+        self::assertSame(2, $modalidades->length);
+        self::assertSame('Aprendizaje autogestionado', $modalidades->item(0)->textContent);
+        self::assertSame('Con instructor', $modalidades->item(1)->textContent);
+
+        $pasos = $xpath->query('//section[@id="como-funciona"]//ol/li/h3');
+        self::assertSame(4, $pasos->length);
+        foreach (['Explora los cursos', 'Accede a tu cuenta', 'Confirma tu inscripción', 'Comienza a aprender'] as $indice => $titulo) {
+            self::assertSame($titulo, $pasos->item($indice)->textContent);
+        }
+
+        $contacto = '//section[@id="contacto"]';
+        self::assertSame(1, $xpath->query($contacto.'//a[@href="'.route('cursos.index').'"]')->length);
+        self::assertSame(1, $xpath->query($contacto.'//a[@href="#como-funciona"]')->length);
+    }
 }
