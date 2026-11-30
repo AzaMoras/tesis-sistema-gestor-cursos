@@ -2,8 +2,8 @@
     <nav class="container public-nav" aria-label="Navegación principal">
         <a class="brand" href="{{ route('inicio') }}"><x-marca-aula-verde /></a>
         <div class="desktop-links">
-            <a href="{{ route('inicio') }}">Inicio</a>
-            <a href="{{ route('cursos.index') }}">Cursos</a>
+            <a href="{{ route('inicio') }}" class="{{ request()->routeIs('inicio') ? 'is-active' : '' }}" @if(request()->routeIs('inicio')) aria-current="page" @endif>Inicio</a>
+            <a href="{{ route('cursos.index') }}" class="{{ request()->routeIs('cursos.index', 'cursos.show') ? 'is-active' : '' }}" @if(request()->routeIs('cursos.index')) aria-current="page" @endif>Cursos</a>
             <a href="{{ route('inicio') }}#como-funciona">Cómo funciona</a>
             <a href="{{ route('inicio') }}#contacto">Contacto</a>
         </div>
@@ -14,8 +14,8 @@
         <details class="public-mobile-menu">
             <summary aria-label="Mostrar navegación"><x-icon name="menu" :size="22" /></summary>
             <div class="mobile-links">
-                <a href="{{ route('inicio') }}">Inicio</a>
-                <a href="{{ route('cursos.index') }}">Cursos</a>
+                <a href="{{ route('inicio') }}" class="{{ request()->routeIs('inicio') ? 'is-active' : '' }}" @if(request()->routeIs('inicio')) aria-current="page" @endif>Inicio</a>
+                <a href="{{ route('cursos.index') }}" class="{{ request()->routeIs('cursos.index', 'cursos.show') ? 'is-active' : '' }}" @if(request()->routeIs('cursos.index')) aria-current="page" @endif>Cursos</a>
                 <a href="{{ route('inicio') }}#como-funciona">Cómo funciona</a>
                 <a href="{{ route('inicio') }}#contacto">Contacto</a>
             </div>

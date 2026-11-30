@@ -100,4 +100,26 @@ class InicioPublicoTest extends TestCase
         $this->get('/register')->assertOk()->assertViewIs('auth.register');
         $this->post('/register', [])->assertSessionHasErrors(['name', 'email', 'password']);
     }
+
+    public function test_navegacion_identifica_inicio_como_pagina_activa(): void
+    {
+        $response = $this->get(route('inicio'))->assertOk();
+        $document = new DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
+        $xpath = new DOMXPath($document);
+
+        $activo = 'contains(concat(" ", normalize-space(@class), " "), " is-active ")';
+
+        foreach (['desktop-links', 'mobile-links'] as $grupo) {
+            $enlaces = '//nav//div[@class="'.$grupo.'"]//a';
+            $inicio = $enlaces.'[@href="'.route('inicio').'"]';
+            self::assertSame(1, $xpath->query($inicio)->length, $grupo);
+            self::assertSame(1, $xpath->query($inicio.'[@aria-current="page" and '.$activo.']')->length, $grupo);
+            self::assertSame(0, $xpath->query($enlaces.'[@href!="'.route('inicio').'" and (@aria-current or '.$activo.')]')->length, $grupo);
+            self::assertSame(1, $xpath->query($enlaces.'[@href="'.route('cursos.index').'"]')->length, $grupo);
+        }
+
+        $catalogo = '//footer//ul[@class="footer-links"]/li/a[@href="'.route('cursos.index').'"]';
+        self::assertSame(1, $xpath->query($catalogo.'[not(@aria-current) and not('.$activo.')]')->length);
+    }
 }

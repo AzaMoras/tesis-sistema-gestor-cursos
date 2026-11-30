@@ -10,6 +10,8 @@ use App\Models\Institucion;
 use App\Models\Requisito;
 use App\Models\Sesion;
 use App\Models\User;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -332,5 +334,31 @@ class CatalogoCursosTest extends TestCase
         self::assertStringContainsString('--palm-leaf: #828C51;', $css);
         self::assertStringContainsString('--palm-leaf-text: #53643C;', $css);
         self::assertStringContainsString('html[data-theme="dark"] .sitio-publico .brand-logo', $css);
+    }
+
+    public function test_navegacion_identifica_cursos_como_pagina_activa(): void
+    {
+        $curso = $this->curso();
+        $activo = 'contains(concat(" ", normalize-space(@class), " "), " is-active ")';
+
+        foreach ([route('cursos.index') => true, route('cursos.show', $curso->id) => false] as $url => $esCatalogo) {
+            $response = $this->get($url)->assertOk();
+            $document = new DOMDocument;
+            @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
+            $xpath = new DOMXPath($document);
+            $hrefCatalogo = '@href="'.route('cursos.index').'"';
+            $paginaActual = $esCatalogo ? '@aria-current="page"' : 'not(@aria-current)';
+
+            foreach ([
+                '//nav//div[@class="desktop-links"]//a',
+                '//nav//div[@class="mobile-links"]//a',
+                '//footer//ul[@class="footer-links"]/li/a',
+            ] as $enlaces) {
+                $catalogo = $enlaces.'['.$hrefCatalogo.']';
+                self::assertSame(1, $xpath->query($catalogo)->length, $url.' '.$enlaces);
+                self::assertSame(1, $xpath->query($catalogo.'['.$activo.' and '.$paginaActual.']')->length, $url.' '.$enlaces);
+                self::assertSame(0, $xpath->query($enlaces.'[not('.$hrefCatalogo.') and (@aria-current or '.$activo.')]')->length, $url.' '.$enlaces);
+            }
+        }
     }
 }
