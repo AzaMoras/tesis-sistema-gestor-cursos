@@ -57,6 +57,53 @@ class PaginasErrorTest extends TestCase
         self::assertSame($ausente->getContent(), $recurso->getContent());
     }
 
+    public function test_405_del_enrutador_muestra_la_pagina_y_conserva_allow(): void
+    {
+        config(['app.debug' => false]);
+        $ruta = '/_test/errores/metodo';
+        Route::get($ruta, static fn () => response()->noContent());
+
+        $this->verificarPagina($this->post($ruta), 405, 'Método no permitido')
+            ->assertHeader('Allow', 'GET, HEAD')
+            ->assertHeaderMissing('Location')
+            ->assertSeeText('Esta página no admite la acción solicitada.')
+            ->assertDontSee($ruta)
+            ->assertDontSee('MethodNotAllowedHttpException');
+
+        $this->postJson($ruta)->assertStatus(405)
+            ->assertHeader('Allow', 'GET, HEAD')
+            ->assertExactJson(['message' => 'Método no permitido.']);
+    }
+
+    public function test_429_del_limitador_muestra_la_pagina_y_conserva_los_encabezados(): void
+    {
+        config(['app.debug' => false, 'cache.default' => 'array']);
+        $this->freezeSecond();
+        $ruta = '/_test/errores/limite';
+        Route::get($ruta, static fn () => response()->noContent())->middleware('throttle:1,1');
+
+        $this->get($ruta)->assertNoContent();
+        $respuesta = $this->verificarPagina($this->get($ruta), 429, 'Demasiadas solicitudes')
+            ->assertHeaderMissing('Location')
+            ->assertSeeText('Espera un momento antes de volver a intentarlo.')
+            ->assertDontSee($ruta)
+            ->assertDontSee('Too Many Attempts.')
+            ->assertDontSee('ThrottleRequestsException');
+
+        $json = $this->getJson($ruta)->assertStatus(429)
+            ->assertExactJson(['message' => 'Too Many Attempts.']);
+
+        foreach ([
+            'Retry-After' => '60',
+            'X-RateLimit-Limit' => '1',
+            'X-RateLimit-Remaining' => '0',
+            'X-RateLimit-Reset' => (string) now()->addMinute()->getTimestamp(),
+        ] as $nombre => $valor) {
+            $respuesta->assertHeader($nombre, $valor);
+            $json->assertHeader($nombre, $valor);
+        }
+    }
+
     public function test_419_se_renderiza_cuando_el_middleware_real_rechaza_un_post_sin_token(): void
     {
         config(['app.debug' => false, 'session.driver' => 'array']);
