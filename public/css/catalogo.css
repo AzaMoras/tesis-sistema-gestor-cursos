@@ -14,7 +14,7 @@
 .curso-etiquetas .tag { white-space: normal; }
 .curso-publicado { font-size: 12px; color: var(--muted); }
 .curso-publico h3 { font-size: 21px; margin: 20px 0 8px; }
-.curso-institucion { font-size: 13px; font-weight: 700; color: var(--palm-leaf); }
+.curso-institucion { font-size: 13px; font-weight: 700; color: var(--palm-leaf-text); }
 .curso-resumen { color: var(--muted); margin-top: 14px; font-size: 14px; }
 .curso-modalidad { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-top: 16px; }
 .curso-modalidad svg { flex: none; margin-top: 2px; }

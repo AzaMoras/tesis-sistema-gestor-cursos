@@ -3,7 +3,7 @@
 
 @section('contenido')
     <div class="container curso-detalle">
-        <a class="btn btn-outline" href="{{ route('cursos.index') }}">Explorar cursos <x-icon name="arrow-right" :size="18" /></a>
+        <a class="btn btn-outline" href="{{ route('cursos.index') }}"><x-icon name="arrow-left" :size="18" /> Volver al catálogo</a>
         <header class="curso-cabecera">
             <p class="eyebrow">CURSO PUBLICADO · 100 % VIRTUAL</p>
             <h1>{{ $curso->titulo }}</h1>

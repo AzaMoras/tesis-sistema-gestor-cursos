@@ -65,7 +65,8 @@ class CatalogoCursosTest extends TestCase
             ->assertSee('150.50 MXN')->assertSee('Edición abierta · plazas por confirmar')->assertSee('Ver detalles');
         $this->get('/cursos/'.$curso->id)->assertOk()->assertSee($curso->descripcion)->assertSee($curso->objetivos)
             ->assertSee('23/11/2026')->assertSee('23/12/2026')->assertSee('150.50 MXN')->assertSee('Capacidad máxima registrada: 20.')
-            ->assertSee('Esta edición es de pago.')->assertSee('Inscribirme · No disponible')->assertSee('disabled', false);
+            ->assertSee('Esta edición es de pago.')->assertSee('Inscribirme · No disponible')->assertSee('disabled', false)
+            ->assertSee('Volver al catálogo');
         $this->assertGuest();
         $this->assertDatabaseCount('inscripciones', 0);
         $this->assertDatabaseCount('usuario_rol', 0);
@@ -316,5 +317,20 @@ class CatalogoCursosTest extends TestCase
         foreach ($consultas as $consulta) {
             self::assertDoesNotMatchRegularExpression('/\b(?:inscripciones|participantes|enlace_virtual|pagos|usuario_rol)\b/', $consulta['query']);
         }
+    }
+
+    public function test_detalle_curso_tiene_retorno_correcto_y_recursos_visuales(): void
+    {
+        $curso = $this->curso();
+        $this->get('/cursos/'.$curso->id)
+            ->assertOk()
+            ->assertSee('Volver al catálogo')
+            ->assertDontSee('Explorar cursos')
+            ->assertSee('href="'.route('cursos.index').'"', false);
+
+        $css = file_get_contents(public_path('css/tesis-ui.css'));
+        self::assertStringContainsString('--palm-leaf: #828C51;', $css);
+        self::assertStringContainsString('--palm-leaf-text: #53643C;', $css);
+        self::assertStringContainsString('html[data-theme="dark"] .sitio-publico .brand-logo', $css);
     }
 }

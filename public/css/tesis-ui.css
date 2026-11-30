@@ -24,7 +24,8 @@ html { scroll-padding-top: 110px; }
     --evergreen: #1E352F;
     --muted: #53635B;
     --pine-teal: #335145;
-    --palm-leaf: #53643C;
+    --palm-leaf: #828C51;
+    --palm-leaf-text: #53643C;
     --pale: #EDF2E6;
     --line: #DDE3DC;
     --primary: #335145;
@@ -45,6 +46,7 @@ html[data-theme="dark"] .sitio-publico {
     --muted: #B3C2B8;
     --pine-teal: #A6C36F;
     --palm-leaf: #BEEF9E;
+    --palm-leaf-text: #BEEF9E;
     --pale: #303C30;
     --line: #45544B;
     --primary: #A6C36F;
@@ -69,6 +71,10 @@ html[data-theme="dark"] .sitio-publico {
     border: 1px solid var(--line);
     border-radius: 10px;
     background: #fff;
+}
+html[data-theme="dark"] .sitio-publico .brand-logo {
+    background: #E8EEE5;
+    border-color: var(--line);
 }
 .sitio-publico .public-header { background: var(--surface); }
 .sitio-publico .public-nav { gap: 24px; min-height: 88px; }
@@ -178,7 +184,7 @@ html[data-theme="dark"] .sitio-publico .logout-button {
 .sitio-publico .hero-lead { font-size: 17px; line-height: 1.85; max-width: 520px; }
 .sitio-publico .hero-mini-stats { font-size: 13px; color: var(--muted); gap: 20px; }
 .sitio-publico .hero-mini-stats svg { color: var(--pine-teal); }
-.sitio-publico .eyebrow { font-size: 11px; letter-spacing: .14em; color: var(--palm-leaf); }
+.sitio-publico .eyebrow { font-size: 11px; letter-spacing: .14em; color: var(--palm-leaf-text); }
 .sitio-publico .hero-preview { background: var(--surface); box-shadow: var(--shadow); transform: none; }
 .learning-overview { padding: 28px; overflow: hidden; }
 .hero-study-image { display: block; width: calc(100% + 56px); max-width: none; height: 215px; object-fit: cover; object-position: center 45%; margin: -28px -28px 26px; }
