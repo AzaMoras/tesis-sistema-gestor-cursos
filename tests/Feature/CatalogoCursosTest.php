@@ -361,4 +361,27 @@ class CatalogoCursosTest extends TestCase
             }
         }
     }
+
+    public function test_tarjeta_compartida_presenta_categoria_modalidades_precios_y_enlace(): void
+    {
+        $curso = $this->curso();
+        $this->grupo($this->edicion($curso));
+        $this->grupo($this->edicion($curso, ['modalidad' => 'autogestionado', 'precio' => '0.00']));
+
+        foreach ([route('cursos.index'), route('inicio')] as $url) {
+            $response = $this->get($url)->assertOk();
+            $document = new DOMDocument;
+            @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
+            $xpath = new DOMXPath($document);
+            $tarjeta = '//article[contains(concat(" ", normalize-space(@class), " "), " curso-tarjeta ")]';
+
+            self::assertSame(1, $xpath->query($tarjeta.'//h3[normalize-space()="'.$curso->titulo.'"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//span[@class="tag" and normalize-space()="Tecnología"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//li[@class="curso-modalidad-etiqueta curso-modalidad-autogestionada" and normalize-space()="Autogestionado"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//li[@class="curso-modalidad-etiqueta" and normalize-space()="Con acompañamiento"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//li[@class="curso-precio curso-precio-gratuito" and normalize-space()="Gratuito · MXN"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//li[@class="curso-precio" and normalize-space()="150.50 MXN"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//a[@href="'.route('cursos.show', $curso->id).'"]')->length);
+        }
+    }
 }

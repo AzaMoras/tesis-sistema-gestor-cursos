@@ -7,13 +7,18 @@
         <header class="curso-cabecera">
             <p class="eyebrow">CURSO PUBLICADO · 100 % VIRTUAL</p>
             <h1>{{ $curso->titulo }}</h1>
-            <p>{{ $curso->institucion->nombre }} · {{ $curso->categoria->nombre }}</p>
+            <div class="curso-etiquetas">
+                <span class="tag">{{ $curso->categoria->nombre }}</span>
+                <span class="curso-institucion">{{ $curso->institucion->nombre }}</span>
+            </div>
         </header>
         @if ($errors->any())
             <div class="catalogo-aviso" role="alert"><h2>No se completó la inscripción</h2><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul><p>Revisa las condiciones del grupo antes de volver a confirmar.</p></div>
         @endif
-        <section class="curso-seccion" aria-labelledby="descripcion-titulo"><h2 id="descripcion-titulo">Acerca del curso</h2><p class="texto-con-saltos">{{ $curso->descripcion }}</p></section>
-        <section class="curso-seccion" aria-labelledby="objetivos-titulo"><h2 id="objetivos-titulo">Lo que aprenderás</h2><p class="texto-con-saltos">{{ $curso->objetivos ?: 'La institución todavía no ha publicado los objetivos.' }}</p></section>
+        <div class="curso-introduccion">
+            <section class="curso-seccion" aria-labelledby="descripcion-titulo"><h2 id="descripcion-titulo">Acerca del curso</h2><p class="texto-con-saltos">{{ $curso->descripcion }}</p></section>
+            <section class="curso-seccion" aria-labelledby="objetivos-titulo"><h2 id="objetivos-titulo">Lo que aprenderás</h2><p class="texto-con-saltos">{{ $curso->objetivos ?: 'La institución todavía no ha publicado los objetivos.' }}</p></section>
+        </div>
         <section class="curso-seccion" aria-labelledby="requisitos-titulo">
             <h2 id="requisitos-titulo">Requisitos y condiciones para participar</h2>
             @forelse ($curso->requisitos as $requisito)
@@ -35,10 +40,10 @@
             <p class="text-muted">Solo se muestran ediciones abiertas y grupos abiertos. La apertura no garantiza plazas ni confirma una inscripción.</p>
             @forelse ($curso->ediciones as $edicion)
                 <article class="edicion-publica">
-                    <div class="results-heading"><h3>Edición {{ $edicion->clave }}</h3><span class="tag">{{ $catalogo::MODALIDADES[$edicion->modalidad] }} · Virtual</span></div>
+                    <div class="results-heading"><h3>Edición {{ $edicion->clave }}</h3><span @class(['curso-modalidad-etiqueta', 'curso-modalidad-autogestionada' => $edicion->modalidad === 'autogestionado'])>{{ $catalogo::MODALIDADES[$edicion->modalidad] }} · Virtual</span></div>
                     <dl class="edicion-datos">
                         <div><dt>Fechas de la edición</dt><dd>{{ $edicion->fecha_inicio?->format('d/m/Y') ?: 'Por confirmar' }} a {{ $edicion->fecha_fin?->format('d/m/Y') ?: 'Por confirmar' }}</dd></div>
-                        <div><dt>Precio registrado</dt><dd><x-precio-publico :edicion="$edicion" /></dd></div>
+                        <div><dt>Precio registrado</dt><dd><span @class(['curso-precio', 'curso-precio-gratuito' => (float) $edicion->precio === 0.0])><x-precio-publico :edicion="$edicion" /></span></dd></div>
                         <div><dt>Cierre de inscripciones</dt><dd>{{ $edicion->cierre_inscripciones_at?->format('d/m/Y H:i') ?: 'Sin fecha de cierre registrada' }}@if ($edicion->cierre_inscripciones_at) ({{ config('app.timezone') }})@endif</dd></div>
                         <div><dt>Periodo de inscripción</dt><dd>{{ $catalogo->enPeriodoInscripcion($edicion) ? 'Vigente; disponibilidad por confirmar' : 'Fuera de plazo o fechas por confirmar' }}</dd></div>
                         <div><dt>Calificación mínima registrada</dt><dd>{{ $edicion->calificacion_minima }} / 100</dd></div>
