@@ -3,10 +3,10 @@
 .catalogo-presentacion h1, .curso-cabecera h1 { font-size: clamp(30px, 4vw, 48px); letter-spacing: -.04em; margin-bottom: 16px; overflow-wrap: anywhere; }
 .catalogo-presentacion > p:last-child { max-width: 740px; color: var(--muted); }
 .catalogo-contenido { padding-bottom: 64px; }
-.catalogo-filtros { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto auto; align-items: end; gap: 14px; padding: 22px; margin-bottom: 32px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.catalogo-filtros { --control-border: var(--muted); display: grid; grid-template-columns: 1.2fr 1fr 1fr auto auto; align-items: end; gap: 14px; padding: 22px; margin-bottom: 32px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 .catalogo-filtros > div { min-width: 0; }
 .catalogo-filtros label { display: block; font-size: 13px; font-weight: 800; margin-bottom: 7px; }
-.catalogo-filtros :is(input, select) { width: 100%; min-height: 48px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--evergreen); }
+.catalogo-filtros :is(input, select) { width: 100%; min-height: 48px; padding: 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--page); color: var(--evergreen); }
 .catalogo-filtros :is(input, select):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .catalogo-tarjetas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .curso-publico { display: flex; flex-direction: column; min-width: 0; padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow-wrap: anywhere; }

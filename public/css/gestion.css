@@ -54,7 +54,7 @@
 .gestion-registro-cabecera{display:flex;align-items:start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
 .gestion-registro h2{font-size:1.25rem;margin:0;flex:1;min-width:160px}
 .gestion-estado{display:inline-flex;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface-soft);font-size:.8rem;font-weight:800}
-.gestion-estado[data-estado=publicado],.gestion-estado[data-estado=abierta],.gestion-estado[data-estado=activa]{background:var(--pale);color:var(--palm-leaf)}
+.gestion-estado[data-estado=publicado],.gestion-estado[data-estado=abierta],.gestion-estado[data-estado=activa]{background:var(--pale);color:var(--palm-leaf-text)}
 .gestion-secundaria{display:grid;gap:6px;color:var(--muted);font-size:.94rem}
 .gestion-identificador{font-size:.8rem}
 .gestion-acciones{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
