@@ -16,7 +16,9 @@
     @include('partials.navegacion-publica')
     <main id="contenido-principal" tabindex="-1">
         @if (session('status'))
-            <div class="container" role="status">{{ session('status') }}</div>
+            <div class="container">
+                <p class="aviso-flash" role="status">{{ session('status') }}</p>
+            </div>
         @endif
         @yield('contenido')
     </main>
