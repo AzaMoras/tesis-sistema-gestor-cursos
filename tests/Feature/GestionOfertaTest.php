@@ -8,6 +8,8 @@ use App\Models\Edicion;
 use App\Models\Grupo;
 use App\Models\User;
 use App\Services\Soporte\ReglasOperacion;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Tests\Support\ServiceTestCase;
 
@@ -67,6 +69,48 @@ class GestionOfertaTest extends ServiceTestCase
             }
         }
         $this->assertDatabaseCount('bitacora', 8);
+    }
+
+    public function test_selector_padre_asocia_su_error_y_conserva_la_ayuda_al_editar(): void
+    {
+        $this->post($this->url('grupos'), $this->datos('grupos'))->assertRedirect($this->url('grupos'));
+        $grupo = Grupo::latest('id')->firstOrFail();
+
+        foreach ([
+            ['cursos', 'categoria_id', null],
+            ['ediciones', 'curso_id', null],
+            ['grupos', 'edicion_id', null],
+            ['grupos', 'edicion_id', $grupo->id],
+        ] as [$tipo, $campo, $id]) {
+            $formulario = $this->url($tipo, $id ? '/'.$id.'/editar' : '/crear');
+            $selector = '//form//select[@id="'.$campo.'"]';
+            $errorId = $campo.'-error';
+            $ayuda = $id ? 'padre-ayuda' : '';
+            $descripcion = trim($ayuda.' '.$errorId);
+
+            $documento = new DOMDocument;
+            @$documento->loadHTML($this->get($formulario)->assertOk()->getContent());
+            $xpath = new DOMXPath($documento);
+            $atributoAyuda = $ayuda ? '@aria-describedby="'.$ayuda.'"' : 'not(@aria-describedby)';
+            self::assertSame(1, $xpath->query($selector.'[not(@aria-invalid) and '.$atributoAyuda.']')->length);
+            self::assertSame(0, $xpath->query('//*[@id="'.$errorId.'"]')->length);
+
+            $datos = array_replace($this->datos($tipo), [$campo => '']);
+            $this->followingRedirects()->from($formulario);
+            $respuesta = $id
+                ? $this->put($this->url($tipo, '/'.$id), $datos)
+                : $this->post($this->url($tipo), $datos);
+            $mensaje = $respuesta->assertOk()->viewData('errors')->first($campo);
+            self::assertNotSame('', $mensaje);
+
+            @$documento->loadHTML('<?xml encoding="UTF-8">'.$respuesta->getContent());
+            $xpath = new DOMXPath($documento);
+            self::assertSame(1, $xpath->query($selector.'[@aria-invalid="true" and @aria-describedby="'.$descripcion.'"]')->length);
+            foreach (explode(' ', $descripcion) as $referencia) {
+                self::assertSame(1, $xpath->query('//*[@id="'.$referencia.'"]')->length, $referencia);
+            }
+            self::assertSame($mensaje, trim($xpath->query('//*[@id="'.$errorId.'"]')->item(0)->textContent));
+        }
     }
 
     public function test_publicacion_secuencial_y_proteccion_posterior(): void

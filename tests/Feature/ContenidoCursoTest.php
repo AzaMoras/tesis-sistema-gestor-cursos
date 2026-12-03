@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\MaterialCurso;
 use App\Models\ModuloCurso;
 use App\Services\ContenidoCursoService;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\DB;
@@ -97,6 +99,43 @@ class ContenidoCursoTest extends ServiceTestCase
         $this->assertDatabaseCount('modulos_curso', 1);
         $this->assertDatabaseCount('materiales_curso', 0);
         $this->assertDatabaseCount('bitacora', 0);
+    }
+
+    public function test_formularios_asocian_errores_a_los_campos_y_conservan_la_ayuda_de_orden(): void
+    {
+        $material = '/modulos/'.$this->modulo->id.'/materiales';
+        foreach ([
+            ['/modulos', $this->datosModulo(['descripcion' => str_repeat('x', 10001), 'obligatorio' => 'quizas', 'orden' => 0]), ['descripcion', 'obligatorio', 'orden']],
+            [$material, $this->datosMaterial(['tipo' => 'html', 'orden' => 0]), ['tipo', 'orden']],
+        ] as [$ruta, $datos, $campos]) {
+            $formulario = $this->url($ruta.'/crear');
+            $documento = new DOMDocument;
+            @$documento->loadHTML($this->get($formulario)->assertOk()->getContent());
+            $xpath = new DOMXPath($documento);
+            foreach ($campos as $campo) {
+                $ayuda = $campo === 'orden' ? '@aria-describedby="orden-ayuda"' : 'not(@aria-describedby)';
+                self::assertSame(1, $xpath->query('//form//*[@id="'.$campo.'" and not(@aria-invalid) and '.$ayuda.']')->length);
+                self::assertSame(0, $xpath->query('//*[@id="'.$campo.'-error"]')->length);
+            }
+
+            $respuesta = $this->followingRedirects()->from($formulario)
+                ->post($this->url($ruta), $datos)->assertOk();
+            $errores = $respuesta->viewData('errors');
+
+            @$documento->loadHTML('<?xml encoding="UTF-8">'.$respuesta->getContent());
+            $xpath = new DOMXPath($documento);
+            self::assertSame(1, $xpath->query('//*[@id="orden-ayuda"]')->length);
+            self::assertSame(0, $xpath->query('//form//*[@id="titulo" and @aria-invalid]')->length);
+            foreach ($campos as $campo) {
+                $errorId = $campo.'-error';
+                $descripcion = $campo === 'orden' ? 'orden-ayuda '.$errorId : $errorId;
+                self::assertSame(1, $xpath->query('//form//*[@id="'.$campo.'" and @aria-invalid="true" and @aria-describedby="'.$descripcion.'"]')->length);
+                $mensaje = $xpath->query('//*[@id="'.$errorId.'"]');
+                self::assertSame(1, $mensaje->length);
+                self::assertTrue($errores->has($campo));
+                self::assertSame($errores->first($campo), trim($mensaje->item(0)->textContent));
+            }
+        }
     }
 
     public function test_orden_unico_incluye_registros_eliminados_logicamente_y_permite_posiciones_libres(): void
