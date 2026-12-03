@@ -51,7 +51,12 @@ class InicioPublicoTest extends TestCase
         $document = new DOMDocument;
         @$document->loadHTML($this->get('/')->assertOk()->getContent());
         $xpath = new DOMXPath($document);
-        self::assertSame(1, $xpath->query('//button[@data-theme-toggle and not(ancestor::details)]')->length);
+        $selector = '//button[@data-theme-toggle]';
+        self::assertSame(1, $xpath->query($selector)->length);
+        self::assertSame(1, $xpath->query($selector.'[@type="button" and @aria-pressed="false" and @hidden and not(@aria-label) and not(ancestor::details)]')->length);
+        self::assertSame(1, $xpath->query($selector.'/span[@data-theme-label and normalize-space(.)="Modo oscuro"]')->length);
+        self::assertSame(1, $xpath->query($selector.'/*[local-name()="svg" and @aria-hidden="true" and @focusable="false"]')->length);
+        self::assertSame(1, $xpath->query('//head/script[@src="'.asset('js/tema-publico.js').'" and not(@defer) and not(@async)]')->length);
         self::assertFileExists(public_path('js/tema-publico.js'));
         self::assertFileExists(public_path('css/tesis-ui.css'));
         self::assertFileExists(public_path('images/estudio-virtual.jpg'));
