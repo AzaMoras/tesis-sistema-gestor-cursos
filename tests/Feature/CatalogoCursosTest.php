@@ -10,6 +10,8 @@ use App\Models\Institucion;
 use App\Models\Requisito;
 use App\Models\Sesion;
 use App\Models\User;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -65,7 +67,8 @@ class CatalogoCursosTest extends TestCase
             ->assertSee('150.50 MXN')->assertSee('Edición abierta · plazas por confirmar')->assertSee('Ver detalles');
         $this->get('/cursos/'.$curso->id)->assertOk()->assertSee($curso->descripcion)->assertSee($curso->objetivos)
             ->assertSee('23/11/2026')->assertSee('23/12/2026')->assertSee('150.50 MXN')->assertSee('Capacidad máxima registrada: 20.')
-            ->assertSee('Esta edición es de pago.')->assertSee('Inscribirme · No disponible')->assertSee('disabled', false);
+            ->assertSee('Esta edición es de pago.')->assertSee('Inscribirme · No disponible')->assertSee('disabled', false)
+            ->assertSee('Volver al catálogo');
         $this->assertGuest();
         $this->assertDatabaseCount('inscripciones', 0);
         $this->assertDatabaseCount('usuario_rol', 0);
@@ -315,6 +318,70 @@ class CatalogoCursosTest extends TestCase
         self::assertLessThanOrEqual(12, count($consultas));
         foreach ($consultas as $consulta) {
             self::assertDoesNotMatchRegularExpression('/\b(?:inscripciones|participantes|enlace_virtual|pagos|usuario_rol)\b/', $consulta['query']);
+        }
+    }
+
+    public function test_detalle_curso_tiene_retorno_correcto_y_recursos_visuales(): void
+    {
+        $curso = $this->curso();
+        $this->get('/cursos/'.$curso->id)
+            ->assertOk()
+            ->assertSee('Volver al catálogo')
+            ->assertDontSee('Explorar cursos')
+            ->assertSee('href="'.route('cursos.index').'"', false);
+
+        $css = file_get_contents(public_path('css/tesis-ui.css'));
+        self::assertStringContainsString('--palm-leaf: #828C51;', $css);
+        self::assertStringContainsString('--palm-leaf-text: #53643C;', $css);
+        self::assertStringContainsString('html[data-theme="dark"] .sitio-publico .brand-logo', $css);
+    }
+
+    public function test_navegacion_identifica_cursos_como_pagina_activa(): void
+    {
+        $curso = $this->curso();
+        $activo = 'contains(concat(" ", normalize-space(@class), " "), " is-active ")';
+
+        foreach ([route('cursos.index') => true, route('cursos.show', $curso->id) => false] as $url => $esCatalogo) {
+            $response = $this->get($url)->assertOk();
+            $document = new DOMDocument;
+            @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
+            $xpath = new DOMXPath($document);
+            $hrefCatalogo = '@href="'.route('cursos.index').'"';
+            $paginaActual = $esCatalogo ? '@aria-current="page"' : 'not(@aria-current)';
+
+            foreach ([
+                '//nav//div[@class="desktop-links"]//a',
+                '//nav//div[@class="mobile-links"]//a',
+                '//footer//ul[@class="footer-links"]/li/a',
+            ] as $enlaces) {
+                $catalogo = $enlaces.'['.$hrefCatalogo.']';
+                self::assertSame(1, $xpath->query($catalogo)->length, $url.' '.$enlaces);
+                self::assertSame(1, $xpath->query($catalogo.'['.$activo.' and '.$paginaActual.']')->length, $url.' '.$enlaces);
+                self::assertSame(0, $xpath->query($enlaces.'[not('.$hrefCatalogo.') and (@aria-current or '.$activo.')]')->length, $url.' '.$enlaces);
+            }
+        }
+    }
+
+    public function test_tarjeta_compartida_presenta_categoria_modalidades_precios_y_enlace(): void
+    {
+        $curso = $this->curso();
+        $this->grupo($this->edicion($curso));
+        $this->grupo($this->edicion($curso, ['modalidad' => 'autogestionado', 'precio' => '0.00']));
+
+        foreach ([route('cursos.index'), route('inicio')] as $url) {
+            $response = $this->get($url)->assertOk();
+            $document = new DOMDocument;
+            @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
+            $xpath = new DOMXPath($document);
+            $tarjeta = '//article[contains(concat(" ", normalize-space(@class), " "), " curso-tarjeta ")]';
+
+            self::assertSame(1, $xpath->query($tarjeta.'//h3[normalize-space()="'.$curso->titulo.'"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//span[@class="tag" and normalize-space()="Tecnología"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//li[@class="curso-modalidad-etiqueta curso-modalidad-autogestionada" and normalize-space()="Autogestionado"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//li[@class="curso-modalidad-etiqueta" and normalize-space()="Con acompañamiento"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//li[@class="curso-precio curso-precio-gratuito" and normalize-space()="Gratuito · MXN"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//li[@class="curso-precio" and normalize-space()="150.50 MXN"]')->length);
+            self::assertSame(1, $xpath->query($tarjeta.'//a[@href="'.route('cursos.show', $curso->id).'"]')->length);
         }
     }
 }
