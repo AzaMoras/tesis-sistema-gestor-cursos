@@ -57,6 +57,29 @@ class InicioPublicoTest extends TestCase
         self::assertFileExists(public_path('images/estudio-virtual.jpg'));
     }
 
+    public function test_menu_movil_conserva_enlaces_nativos_y_precede_las_acciones_del_encabezado(): void
+    {
+        $document = new DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$this->get(route('inicio'))->assertOk()->getContent());
+        $xpath = new DOMXPath($document);
+        $menu = '//nav/details[@data-public-mobile-menu and not(@open)]';
+        $acciones = $menu.'/following-sibling::div[@class="header-actions"]';
+
+        self::assertSame(1, $xpath->query($menu.'/summary[@aria-label][not(@tabindex)]')->length);
+        self::assertSame(1, $xpath->query($menu.'//a[@href="'.route('inicio').'" and @aria-current="page"]')->length);
+        self::assertSame(1, $xpath->query($menu.'//a[@href="'.route('cursos.index').'"]')->length);
+        foreach (['como-funciona', 'contacto'] as $fragmento) {
+            self::assertSame(1, $xpath->query($menu.'//a[@href="'.route('inicio').'#'.$fragmento.'"]')->length);
+            self::assertSame(1, $xpath->query('//main//section[@id="'.$fragmento.'"]')->length);
+        }
+        foreach (['login', 'register'] as $ruta) {
+            self::assertSame(1, $xpath->query($acciones.'//a[@href="'.route($ruta).'"]')->length);
+        }
+        self::assertSame(1, $xpath->query($acciones.'//button[@data-theme-toggle]')->length);
+        self::assertSame(1, $xpath->query('//script[@defer and @src="'.asset('js/navegacion-publica.js').'"]')->length);
+        self::assertFileExists(public_path('js/navegacion-publica.js'));
+    }
+
     public function test_demostraciones_publicas_siguen_disponibles(): void
     {
         $this->get('/_demo-tesis')->assertOk()->assertViewIs('tesis.inicio');

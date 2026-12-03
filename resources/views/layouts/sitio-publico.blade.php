@@ -8,6 +8,7 @@
 
 @push('scripts_cabecera')
     <script src="{{ asset('js/tema-publico.js') }}"></script>
+    <script src="{{ asset('js/navegacion-publica.js') }}" defer></script>
 @endpush
 
 @section('estructura')
