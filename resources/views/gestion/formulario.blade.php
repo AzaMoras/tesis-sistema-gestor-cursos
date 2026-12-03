@@ -44,8 +44,10 @@
             <legend>Datos de {{ ['categorias' => 'categoría', 'cursos' => 'curso', 'ediciones' => 'edición', 'grupos' => 'grupo'][$tipo] }}</legend>
             @if ($tipo !== 'categorias')
                 @php($campoPadre = ['cursos' => 'categoria_id', 'ediciones' => 'curso_id', 'grupos' => 'edicion_id'][$tipo])
+                @php($mostrarAyudaPadre = ($registro && $tipo !== 'cursos') || $cursoPublicado)
+                @php($descripcionPadre = implode(' ', array_filter([$mostrarAyudaPadre ? 'padre-ayuda' : null, $errors->has($campoPadre) ? $campoPadre.'-error' : null])))
                 <div><label for="{{ $campoPadre }}">{{ ['cursos' => 'Categoría', 'ediciones' => 'Curso', 'grupos' => 'Edición'][$tipo] }}</label>
-                    <select id="{{ $campoPadre }}" name="{{ $campoPadre }}" required @disabled($cursoPublicado) @if ($registro && $tipo !== 'cursos' || $cursoPublicado) aria-describedby="padre-ayuda" @endif>
+                    <select id="{{ $campoPadre }}" name="{{ $campoPadre }}" required @disabled($cursoPublicado) @if ($descripcionPadre) aria-describedby="{{ $descripcionPadre }}" @endif @error($campoPadre) aria-invalid="true" @enderror>
                         <option value="">Selecciona una opción</option>
                         @foreach ($padres as $padre)
                             @if (! $registro || $tipo === 'cursos' || $padre->id == $registro->$campoPadre)
@@ -53,8 +55,8 @@
                             @endif
                         @endforeach
                     </select>
-                    @if ($registro && $tipo !== 'cursos' || $cursoPublicado)<p id="padre-ayuda" class="gestion-ayuda">La relación de origen se conserva.</p>@endif
-                    @error($campoPadre)<p role="alert">{{ $message }}</p>@enderror
+                    @if ($mostrarAyudaPadre)<p id="padre-ayuda" class="gestion-ayuda">La relación de origen se conserva.</p>@endif
+                    @error($campoPadre)<p id="{{ $campoPadre }}-error" role="alert">{{ $message }}</p>@enderror
                 </div>
             @endif
             @foreach ($campos as $campo => [$etiqueta, $control, $maximo])

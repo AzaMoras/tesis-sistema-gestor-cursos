@@ -174,7 +174,7 @@ html[data-theme="dark"] .sitio-publico .logout-button {
     transform: translate(-50%, -50%) scale(1);
 }
 .sitio-publico .logout-button:focus-visible { outline-color: var(--logout-focus); }
-.sitio-publico .mobile-links { background-color: var(--surface); width: 220px; padding: 10px; gap: 4px; }
+.sitio-publico .mobile-links { background-color: var(--surface); top: calc(100% + 4px); width: 220px; padding: 10px; gap: 4px; }
 .sitio-publico .mobile-links a { padding: 10px 12px; border-radius: 6px; }
 .sitio-publico .mobile-links a.is-active {
     background-color: var(--pale);
@@ -266,6 +266,10 @@ html[data-theme="dark"] .sitio-publico .logout-button {
     .sitio-publico .cta-section { padding: 28px; margin-bottom: 64px; }
     .sitio-publico .cta-section > .btn { margin-top: 24px; }
     .sitio-publico .feature-card { padding: 26px; }
+}
+@media (760px < width <= 1100px) {
+    .sitio-publico .public-mobile-menu { margin-left: auto; }
+    .sitio-publico .header-actions { margin-left: 0; }
 }
 @media (max-width: 600px) {
     .header-actions { flex-direction: column; align-items: stretch; gap: 12px; }

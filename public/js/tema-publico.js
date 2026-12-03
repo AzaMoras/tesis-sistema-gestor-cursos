@@ -2,28 +2,28 @@
     const root = document.documentElement;
     const preference = window.matchMedia('(prefers-color-scheme: dark)');
     let savedTheme;
+    let buttons = [];
     try { savedTheme = localStorage.getItem('aula-verde-tema'); } catch (_) {}
     const apply = (dark) => {
         root.dataset.theme = dark ? 'dark' : 'light';
-        document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
-            const label = dark ? 'Modo claro' : 'Modo oscuro';
+        buttons.forEach((button) => {
             button.setAttribute('aria-pressed', String(dark));
-            button.setAttribute('aria-label', `Activar ${label.toLowerCase()}`);
-            button.querySelector('[data-theme-label]').textContent = label;
             button.hidden = false;
         });
     };
     const hasSavedTheme = () => savedTheme === 'dark' || savedTheme === 'light';
     apply(hasSavedTheme() ? savedTheme === 'dark' : preference.matches);
     document.addEventListener('DOMContentLoaded', () => {
-        apply(root.dataset.theme === 'dark');
-        document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
+        buttons = document.querySelectorAll('[data-theme-toggle]');
+        buttons.forEach((button) => {
+            button.querySelector('[data-theme-label]').textContent = 'Modo oscuro';
             button.addEventListener('click', () => {
                 savedTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
                 apply(savedTheme === 'dark');
                 try { localStorage.setItem('aula-verde-tema', savedTheme); } catch (_) {}
             });
         });
+        apply(root.dataset.theme === 'dark');
     });
     preference.addEventListener('change', (event) => {
         if (!hasSavedTheme()) apply(event.matches);

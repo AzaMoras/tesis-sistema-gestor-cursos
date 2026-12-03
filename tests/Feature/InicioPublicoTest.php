@@ -51,10 +51,38 @@ class InicioPublicoTest extends TestCase
         $document = new DOMDocument;
         @$document->loadHTML($this->get('/')->assertOk()->getContent());
         $xpath = new DOMXPath($document);
-        self::assertSame(1, $xpath->query('//button[@data-theme-toggle and not(ancestor::details)]')->length);
+        $selector = '//button[@data-theme-toggle]';
+        self::assertSame(1, $xpath->query($selector)->length);
+        self::assertSame(1, $xpath->query($selector.'[@type="button" and @aria-pressed="false" and @hidden and not(@aria-label) and not(ancestor::details)]')->length);
+        self::assertSame(1, $xpath->query($selector.'/span[@data-theme-label and normalize-space(.)="Modo oscuro"]')->length);
+        self::assertSame(1, $xpath->query($selector.'/*[local-name()="svg" and @aria-hidden="true" and @focusable="false"]')->length);
+        self::assertSame(1, $xpath->query('//head/script[@src="'.asset('js/tema-publico.js').'" and not(@defer) and not(@async)]')->length);
         self::assertFileExists(public_path('js/tema-publico.js'));
         self::assertFileExists(public_path('css/tesis-ui.css'));
         self::assertFileExists(public_path('images/estudio-virtual.jpg'));
+    }
+
+    public function test_menu_movil_conserva_enlaces_nativos_y_precede_las_acciones_del_encabezado(): void
+    {
+        $document = new DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$this->get(route('inicio'))->assertOk()->getContent());
+        $xpath = new DOMXPath($document);
+        $menu = '//nav/details[@data-public-mobile-menu and not(@open)]';
+        $acciones = $menu.'/following-sibling::div[@class="header-actions"]';
+
+        self::assertSame(1, $xpath->query($menu.'/summary[@aria-label][not(@tabindex)]')->length);
+        self::assertSame(1, $xpath->query($menu.'//a[@href="'.route('inicio').'" and @aria-current="page"]')->length);
+        self::assertSame(1, $xpath->query($menu.'//a[@href="'.route('cursos.index').'"]')->length);
+        foreach (['como-funciona', 'contacto'] as $fragmento) {
+            self::assertSame(1, $xpath->query($menu.'//a[@href="'.route('inicio').'#'.$fragmento.'"]')->length);
+            self::assertSame(1, $xpath->query('//main//section[@id="'.$fragmento.'"]')->length);
+        }
+        foreach (['login', 'register'] as $ruta) {
+            self::assertSame(1, $xpath->query($acciones.'//a[@href="'.route($ruta).'"]')->length);
+        }
+        self::assertSame(1, $xpath->query($acciones.'//button[@data-theme-toggle]')->length);
+        self::assertSame(1, $xpath->query('//script[@defer and @src="'.asset('js/navegacion-publica.js').'"]')->length);
+        self::assertFileExists(public_path('js/navegacion-publica.js'));
     }
 
     public function test_demostraciones_publicas_siguen_disponibles(): void
