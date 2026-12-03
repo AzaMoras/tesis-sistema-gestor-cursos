@@ -1,17 +1,17 @@
 # Docker de Aula Verde
 
-La fase 08A sustituye PostgreSQL 17 por la imagen oficial `mariadb:11.8.9-noble`.
-La versión de parche está fijada y la serie 11.8 LTS tiene mantenimiento comunitario
-hasta junio de 2028. La construcción y el arranque quedan pendientes en una máquina
-con Docker. [Mantenimiento de MariaDB](https://mariadb.org/about/#maintenance-policy)
+Los archivos Compose usan Nginx, PHP 8.4-FPM y MariaDB 11.8 LTS con la imagen
+fijada en `mariadb:11.8.9-noble`. Esta guía cubre el entorno local y las
+pruebas aisladas. Para una instalación que conserve datos de PostgreSQL,
+consulta la [guía de transferencia](TRANSFERENCIA_POSTGRESQL_MARIADB.md).
 
 ## Arquitectura
 
 | Servicio | Función | Red y almacenamiento |
 |---|---|---|
 | `nginx` | Nginx sin privilegios (UID 101). Sirve `public` y envía `index.php` a PHP-FPM | Red `web`. Local publica `127.0.0.1:8080`. Producción publica HTTP y HTTPS |
-| `app` | PHP-FPM 8.4, Laravel 13, Blade, `pdo_mysql`, `pdo_sqlite`, intl, zip, bcmath, mbstring y OPcache. Node 22 compila Vite en otra etapa | Redes `web` y `database`, puerto 9000 interno y volumen `storage` |
-| `db` | MariaDB con usuario de sistema `mysql` y healthcheck oficial de conexión e InnoDB | Red interna `database`, puerto 3306 interno y volumen nuevo `mariadb` en `/var/lib/mysql` |
+| `app` | PHP-FPM 8.4, Laravel 13, Blade, `pdo_mysql`, `pdo_sqlite`, intl, zip, bcmath, mbstring y OPcache. Node 22 compila Vite en otra etapa | Redes `web` y `database`, puerto 9000 interno y volumen `storage` en `/var/www/html/storage` |
+| `db` | MariaDB con usuario de sistema `mysql` y healthcheck oficial de conexión e InnoDB | Red interna `database`, puerto 3306 interno y volumen persistente `mariadb` en `/var/lib/mysql` |
 
 `app` espera a MariaDB saludable. Nginx espera a PHP-FPM y verifica `/up`.
 Los tres contenedores eliminan todas las capacidades y usan `no-new-privileges`.
@@ -19,7 +19,8 @@ Producción excluye dependencias Composer de desarrollo. El código y los assets
 se incluyen en las imágenes. Reconstruye las imágenes al cambiarlos.
 
 `compose.yaml` y `compose.prod.yaml` son configuraciones independientes. Sus
-nombres de proyecto separan redes, almacenamiento y bases de datos.
+proyectos predeterminados, `aula-verde-local` y `aula-verde-production`,
+separan redes, almacenamiento y bases de datos.
 `compose.test.yaml` se combina solo con el Compose local bajo un proyecto nuevo.
 
 En un volumen vacío, la imagen oficial usa `MARIADB_DATABASE`, `MARIADB_USER`,
@@ -33,21 +34,22 @@ base existente requiere modificar también la cuenta en MariaDB.
 ## Inicio local
 
 En Windows usa Docker Desktop con motor Linux. En Linux usa Docker Engine
-con el plugin Compose. Se requiere PHP CLI, Docker Compose v2 con `--wait`
-y puerto 8080 libre. Verifica `docker version` y `docker compose version`.
+con el plugin Compose. Para iniciar se requiere PHP 8.4 CLI, Docker Compose
+con `up --wait` y `config --no-env-resolution`, y el puerto 8080 libre.
+Verifica la versión del plugin con `docker compose version`.
 
 Desde la raíz del repositorio, en una instalación nueva:
 
 ```powershell
 php scripts/docker-init.php
-docker compose config --quiet
+docker compose --env-file .env.docker.example config --quiet
 docker compose up -d --build --wait
 docker compose ps
 ```
 
-Si ya existen archivos privados de MariaDB, empieza en `docker compose config --quiet`.
-Si vienes del Compose de PostgreSQL, sigue primero la
-[guía de transferencia](TRANSFERENCIA_POSTGRESQL_MARIADB.md).
+Si ya existen archivos privados de MariaDB, empieza en `docker compose --env-file .env.docker.example config --quiet`.
+Usa el directorio raíz para los comandos y conserva los archivos privados de una
+instalación existente.
 
 El inicializador crea `.docker/local/app-mariadb.env` y `.docker/local/db-mariadb.env`
 con una APP_KEY persistente y contraseñas independientes. Respalda estos
@@ -65,12 +67,14 @@ docker compose --env-file .env.docker.example -f compose.prod.yaml config --no-e
 docker compose --env-file .env.docker.example -f compose.yaml -f compose.test.yaml config --no-env-resolution --quiet
 ```
 
-La validación estática comprueba la estructura de Compose. Los comandos de
-inicio comprueban los archivos privados y el arranque con el motor activo.
+La validación estática comprueba la estructura de Compose. La plantilla pública
+se usa para la interpolación y `--no-env-resolution` omite los archivos privados
+de los servicios. La comprobación del arranque requiere el motor activo.
 
 ### Prueba de compatibilidad de MariaDB
 
-Desde la raíz, antes de migrar una instalación nueva:
+Desde la raíz, con los archivos privados locales ya inicializados y el motor
+activo, ejecuta el script de tu plataforma antes de migrar una instalación nueva:
 
 ```powershell
 powershell -NoProfile -File scripts/mariadb-migration-test.ps1
@@ -80,7 +84,8 @@ powershell -NoProfile -File scripts/mariadb-migration-test.ps1
 sh scripts/mariadb-migration-test.sh
 ```
 
-Cada ejecución usa un proyecto Compose único con su propia red y volumen.
+Cada ejecución combina ambos archivos Compose locales con un nombre único
+y usa la base `aula_test_compatibilidad` en su propia red y volumen.
 Levanta una instancia MariaDB nueva y ejecuta un contenedor PHP temporal.
 El comprobador exige entorno `testing`, configuración sin caché, base
 configurada y efectiva esperada, servidor MariaDB, cuenta y permisos
@@ -99,12 +104,13 @@ ventana de cambio antes de migrar.
 docker compose exec -T app php artisan migrate --force
 docker compose exec -T app php artisan migrate:status
 docker compose exec -T app php scripts/check-mariadb.php
-curl.exe --fail http://localhost:8080/up
-curl.exe --fail http://localhost:8080/
-curl.exe --fail http://localhost:8080/build/manifest.json
+curl.exe --fail http://127.0.0.1:8080/up
+curl.exe --fail http://127.0.0.1:8080/
+curl.exe --fail http://127.0.0.1:8080/build/manifest.json
 ```
 
-En Linux usa `curl`. Verifica también las rutas con hash del manifiesto.
+En Linux usa `curl` en lugar de `curl.exe`. Abre `http://127.0.0.1:8080`
+y verifica también las rutas con hash del manifiesto.
 Las migraciones y los seeders son explícitos. El seeder existente crea
 un usuario de muestra y se ejecuta en la prueba de compatibilidad.
 
@@ -117,8 +123,10 @@ docker compose exec -T -e APP_ENV=testing -e DB_CONNECTION=sqlite -e 'DB_DATABAS
 Las variables se fijan antes de arrancar PHP. `tests/TestCase.php` exige
 `testing`, SQLite en memoria, URL vacía y configuración sin caché.
 
-Sin Docker, con PHP 8.4 y `pdo_sqlite`, ejecuta en PowerShell. La clave
-de prueba vive solo en el entorno de este proceso:
+Sin Docker, con PHP 8.4, Composer 2 y `pdo_sqlite`, usa una sesión de
+PowerShell dedicada y ciérrala al terminar. La clave de prueba se conserva
+en el entorno de esa sesión. Si existe caché de configuración, elimínala
+con `php artisan config:clear` en la copia local antes de lanzar la suite.
 
 ```powershell
 composer install --no-interaction --prefer-dist --no-scripts
@@ -136,27 +144,17 @@ php vendor/bin/phpunit --display-warnings --do-not-cache-result
 
 ## Producción
 
-En una instalación nueva, ejecuta `php scripts/docker-init.php --production`
-y configura `APP_URL` con HTTPS en `.docker/production/app-mariadb.env`.
-Coloca `fullchain.pem` y `privkey.pem` en `certs/` con permisos de lectura
-para el UID 101. Configura el dominio y los puertos 80 y 443.
+`compose.prod.yaml` utiliza el proyecto `aula-verde-production`, la etapa
+`production` de PHP sin dependencias de desarrollo y Nginx en los puertos
+80 y 443 del host. Mantiene redes y volúmenes propios. Sigue los pasos de
+preparación, dominio, TLS, migraciones, verificación, respaldo y reversión de la
+[guía de despliegue en producción](DESPLIEGUE_PRODUCCION.md).
 
-```sh
-docker compose -f compose.prod.yaml config --quiet
-docker compose -f compose.prod.yaml up -d --build --wait
-docker compose -f compose.prod.yaml exec -T app php artisan migrate --force
-docker compose -f compose.prod.yaml exec -T app php scripts/check-mariadb.php
-docker compose -f compose.prod.yaml ps
-```
-
-Comprueba la redirección HTTP, HTTPS y la aplicación desde el dominio configurado.
-Si existe una instalación anterior, sigue la guía de transferencia antes del arranque.
-
-## Respaldo y restauración
+## Respaldo y restauración local
 
 Guarda el SQL, un respaldo consistente de `storage` y los archivos privados
 en un destino restringido. Evita cambios de esquema durante el volcado.
-Para producción, añade `-f compose.prod.yaml` después de `docker compose`.
+Para producción, sigue el procedimiento de la guía de despliegue.
 
 Primero, crea un archivo privado dentro del contenedor:
 
@@ -208,8 +206,6 @@ docker compose logs --tail=100 db app nginx
 docker compose exec -T db id
 docker compose exec -T app php --ri pdo_mysql
 docker compose exec -T app php scripts/check-mariadb.php
-docker compose up -d --wait --force-recreate
-docker compose exec -T app php scripts/check-mariadb.php
 ```
 
 - Base no saludable. Revisa logs, dueño del volumen, espacio y
@@ -218,19 +214,21 @@ docker compose exec -T app php scripts/check-mariadb.php
   volumen inicializado antes de cambiar credenciales.
 - Error 502. Revisa el servicio `app` y la conexión Nginx a `app:9000`.
 - Error 500. Comprueba APP_KEY, permisos de `storage` y migraciones.
-- Certificados. Verifica el dominio, cadena y permisos para el UID 101.
 - Assets ausentes. Reconstruye las imágenes de `app` y `nginx` juntas.
 - Pausa y reanuda con `docker compose stop` y `docker compose start`.
   Conserva los volúmenes. Evita `down -v`, `db:wipe` y `migrate:fresh`.
 
-## Compatibilidad
+## Verificaciones y límites
 
-Se revisaron 36 migraciones de Schema Builder, modelos, el seeder y consultas.
-El SQL directo de negocio usa `LOWER` y `LIKE ... ESCAPE` con parámetros.
-Laravel traduce transacciones, bloqueos `FOR UPDATE` y restricciones al
-motor de destino. En Docker, `utf8mb4_nopad_bin` mantiene la sensibilidad a
-mayúsculas, acentos y espacios finales. La conexión usa UTC y modo estricto.
-Revisa las diferencias de ordenación, rango de fechas y enteros y
-almacenamiento JSON al importar datos. El DDL de MariaDB puede confirmar
-implícitamente una transacción. Restauración, TLS y concurrencia bajo carga
-requieren validación en el entorno de destino.
+- **Historial.** Las fases 07B, 08A y 08B se integraron en el commit `7b7ac2d`
+  mediante el PR #14. La [bitácora de pruebas](../tests/README.md) conserva
+  resultados históricos de PHPUnit.
+- **Issue #16.** Los tres comandos de validación estática devolvieron código 0
+  con Docker Compose v5.7.0. Docker Desktop permaneció cerrado. PHPUnit quedó
+  sin ejecutar por falta de dependencias instaladas en la copia.
+- **Pendiente de validación operativa en esta revisión.** Construcción,
+  arranque, prueba de migraciones y seeders en MariaDB, persistencia tras
+  reinicio, restauración y la comprobación HTTPS en el servidor.
+- **Límite de SQLite.** La suite comprueba reglas y flujos con datos aislados.
+  Los bloqueos `FOR UPDATE` y las solicitudes simultáneas requieren
+  validación adicional con MariaDB aislada.
