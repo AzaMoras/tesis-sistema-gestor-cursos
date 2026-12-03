@@ -245,6 +245,10 @@ class ContenidoCursoTest extends ServiceTestCase
 
     public function test_busqueda_filtros_paginacion_y_estados_vacios(): void
     {
+        $urlMateriales = $this->url('/modulos/'.$this->modulo->id);
+        $this->get($urlMateriales)->assertOk()->assertSee('Todavía no hay materiales registrados')->assertSee('Crear material');
+        $this->get($urlMateriales.'?publicado=0')->assertOk()->assertSee('No hay materiales que mostrar para la búsqueda o los filtros activos')
+            ->assertDontSee('Todavía no hay materiales registrados');
         $this->material(['titulo' => 'Borrador oculto']);
         $this->material(['orden' => 20, 'titulo' => 'Video publicado', 'tipo' => 'video', 'publicado' => true]);
         $this->get($this->url('/modulos/'.$this->modulo->id.'?publicado=1'))->assertOk()->assertSee('Video publicado')->assertDontSee('Borrador oculto');
@@ -253,6 +257,10 @@ class ContenidoCursoTest extends ServiceTestCase
             $this->material(['orden' => $i, 'titulo' => 'Recurso '.$i]);
         }
         $this->get($this->url('/modulos/'.$this->modulo->id))->assertOk()->assertSee('page=2', false);
+        $this->get($urlMateriales.'?publicado=0&page=3')->assertOk()
+            ->assertSee('La página solicitada está fuera del rango de resultados.')
+            ->assertSee('href="'.e(url($urlMateriales.'?publicado=0&page=1')).'">Volver a la primera página', false)
+            ->assertDontSee('No hay materiales que mostrar');
         $this->get('/gestion/'.$this->institucion->id.'/contenido?q=inexistente')->assertOk()->assertSee('No hay cursos que coincidan');
         $this->get($this->url('?q=inexistente'))->assertOk()->assertSee('No hay módulos que mostrar');
     }

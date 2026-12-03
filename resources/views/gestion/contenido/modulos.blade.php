@@ -21,8 +21,21 @@
                 </div>
             </li>
         @empty
-            <li class="gestion-registro">No hay módulos que mostrar. Crea el primer módulo o cambia la búsqueda.</li>
+            <li class="gestion-registro">
+                @if ($modulos->total() > 0)
+                    <p>La página solicitada está fuera del rango de resultados.</p>
+                @elseif (request('q'))
+                    <p>No hay módulos que mostrar para esta búsqueda. Usa Limpiar para volver al listado completo.</p>
+                @else
+                    <p>Todavía no hay módulos registrados para este curso.</p>
+                @endif
+                @if ($modulos->currentPage() > $modulos->lastPage())
+                    <a class="btn btn-outline" href="{{ $modulos->url(1) }}">Volver a la primera página</a>
+                @endif
+            </li>
         @endforelse
     </ul>
-    {{ $modulos->links() }}
+    @if ($modulos->isNotEmpty())
+        {{ $modulos->links() }}
+    @endif
 @endsection

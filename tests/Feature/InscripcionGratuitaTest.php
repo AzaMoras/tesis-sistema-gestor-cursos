@@ -364,6 +364,14 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->getJson('/mis-cursos')->assertUnauthorized();
     }
 
+    public function test_mis_cursos_sin_inscripciones_orienta_al_catalogo_aun_en_una_pagina_alta(): void
+    {
+        $this->actingAs($this->usuario)->get('/mis-cursos?page=3')->assertOk()
+            ->assertSee('Todavía no tienes inscripciones')->assertSee('href="'.route('cursos.index').'"', false)
+            ->assertSee('href="'.route('mis-cursos', ['page' => 1]).'">Volver a la primera página', false)
+            ->assertDontSee('Página 3 de 1')->assertDontSee('Página fuera de rango');
+    }
+
     public function test_mis_cursos_pagina_el_historial_del_propietario(): void
     {
         app(InscripcionService::class)->inscribirGratuita($this->usuario, $this->curso->id, $this->grupo->id);
@@ -373,6 +381,9 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         }
         $this->actingAs($this->usuario)->get('/mis-cursos')->assertOk()->assertSee('Página 1 de 2')->assertSee('GR-13')->assertDontSee('GR-01');
         $this->get('/mis-cursos?page=2')->assertOk()->assertSee('Página 2 de 2')->assertSee('GR-01')->assertDontSee('GR-13');
+        $this->get('/mis-cursos?page=3')->assertOk()->assertSee('Tus inscripciones se encuentran en otras páginas.')
+            ->assertSee('href="'.route('mis-cursos', ['page' => 1]).'">Volver a la primera página', false)
+            ->assertDontSee('Todavía no tienes inscripciones')->assertDontSee('Página 3 de 2');
         $this->assertDatabaseCount('usuario_rol', 1);
     }
 }

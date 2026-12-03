@@ -2,6 +2,7 @@
 @section('titulo', 'Catálogo de cursos virtuales')
 
 @section('contenido')
+    @php($filtrosActivos = ($filtros['q'] ?? '') !== '' || ! empty($filtros['categoria']) || ! empty($filtros['modalidad']))
     <section class="catalogo-presentacion container catalogo-encabezado" aria-labelledby="catalogo-titulo">
         <p class="eyebrow">APRENDE EN LÍNEA</p>
         <h1 id="catalogo-titulo">Explora tu próximo curso</h1>
@@ -22,7 +23,9 @@
             </select></div>
             <div class="catalogo-filtros-acciones">
                 <button class="btn btn-primary" type="submit">Buscar cursos</button>
-                <a class="btn btn-outline btn-limpiar" href="{{ route('cursos.index') }}"><x-icon name="broom" :size="18" />Limpiar filtros</a>
+                @if ($filtrosActivos)
+                    <a class="btn btn-outline btn-limpiar" href="{{ route('cursos.index') }}"><x-icon name="broom" :size="18" />Limpiar filtros</a>
+                @endif
             </div>
         </form>
         @if ($errors->any())
@@ -32,9 +35,26 @@
         @if ($cursos->isNotEmpty())
             <div class="catalogo-tarjetas">@foreach ($cursos as $curso)<x-curso-publico :curso="$curso" />@endforeach</div>
         @else
-            <div class="surface-card catalog-empty"><span class="icon-bubble"><x-icon name="book" :size="26" /></span><div><h3>No hay cursos para mostrar</h3><p>No encontramos cursos publicados con estos filtros. Puedes cambiar la búsqueda o volver más adelante para conocer nuevas publicaciones.</p></div></div>
+            <div class="surface-card catalog-empty">
+                <span class="icon-bubble"><x-icon name="book" :size="26" /></span>
+                <div>
+                    @if ($cursos->total() > 0)
+                        <h3>Página fuera de rango</h3>
+                        <p>Los resultados del catálogo están en otras páginas.</p>
+                    @elseif ($filtrosActivos)
+                        <h3>No hay cursos para mostrar</h3>
+                        <p>No encontramos cursos que coincidan con la búsqueda o los filtros. Puedes cambiarlos o usar Limpiar filtros.</p>
+                    @else
+                        <h3>No hay cursos para mostrar</h3>
+                        <p>Todavía no hay cursos publicados. Vuelve más adelante para consultar la oferta.</p>
+                    @endif
+                    @if ($cursos->currentPage() > $cursos->lastPage())
+                        <a class="btn btn-outline" href="{{ $cursos->url(1) }}">Volver a la primera página</a>
+                    @endif
+                </div>
+            </div>
         @endif
-        @if ($cursos->hasPages())
+        @if ($cursos->isNotEmpty() && $cursos->hasPages())
             <nav class="catalogo-paginacion" aria-label="Paginación de cursos">
                 @if ($cursos->onFirstPage())<span>Anterior</span>@else<a class="btn btn-outline" href="{{ $cursos->previousPageUrl() }}" rel="prev">Anterior</a>@endif
                 <span class="catalogo-pagina-actual">Página {{ $cursos->currentPage() }} de {{ $cursos->lastPage() }}</span>

@@ -251,11 +251,20 @@ class CatalogoCursosTest extends TestCase
         $this->get('/cursos?q=Curso&categoria='.$this->categoria->id)->assertOk()->assertSee('Curso 01')->assertSee('Curso 12')->assertDontSee('Curso 13')
             ->assertSee('Página 1 de 2')->assertSee('q=Curso', false)->assertSee('page=2', false);
         $this->get('/cursos?q=Curso&categoria='.$this->categoria->id.'&page=2')->assertOk()->assertSee('Curso 13')->assertDontSee('Curso 01')->assertSee('Página 2 de 2');
+        $this->get('/cursos?q=Curso&categoria='.$this->categoria->id.'&page=3')->assertOk()
+            ->assertSee('Página fuera de rango')->assertDontSee('Página 3 de 2')
+            ->assertSee('href="'.e(route('cursos.index', ['q' => 'Curso', 'categoria' => $this->categoria->id, 'page' => 1])).'">Volver a la primera página', false);
     }
 
     public function test_catalogo_vacio_y_landing_sin_oferta_son_claros(): void
     {
-        $this->get('/cursos')->assertOk()->assertSee('No hay cursos para mostrar')->assertSee('0 resultados');
+        $this->get('/cursos')->assertOk()->assertSee('No hay cursos para mostrar')->assertSee('0 resultados')
+            ->assertSee('Todavía no hay cursos publicados.')->assertDontSee('Limpiar filtros');
+        $this->get('/cursos?q=sin-coincidencias&modalidad=autogestionado')->assertOk()
+            ->assertSee('No encontramos cursos que coincidan')->assertSee('Limpiar filtros')->assertDontSee('Todavía no hay cursos publicados.');
+        $this->get('/cursos?page=3')->assertOk()->assertSee('Todavía no hay cursos publicados.')
+            ->assertSee('href="'.route('cursos.index', ['page' => 1]).'">Volver a la primera página', false)
+            ->assertDontSee('Página 3 de 1')->assertDontSee('Página fuera de rango');
         $this->get('/')->assertOk()->assertSee('Todavía no hay cursos publicados.')->assertSee('Ver todos los cursos')->assertSee('href="'.route('cursos.index').'"', false);
     }
 

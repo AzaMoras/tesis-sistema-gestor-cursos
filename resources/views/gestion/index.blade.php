@@ -50,8 +50,21 @@
                 </div>
             </li>
         @empty
-            <li>No hay registros que coincidan. Puedes crear uno o cambiar los filtros.</li>
+            <li class="gestion-registro">
+                @if ($registros->total() > 0)
+                    <p>La página solicitada está fuera del rango de resultados.</p>
+                @elseif (request('q') || request('estado'))
+                    <p>No hay registros que coincidan con la búsqueda o los filtros. Usa Limpiar para volver al listado completo.</p>
+                @else
+                    <p>Todavía no hay registros de este tipo en esta institución. Usa el botón Crear para añadir el primero.</p>
+                @endif
+                @if ($registros->currentPage() > $registros->lastPage())
+                    <a class="btn btn-outline" href="{{ $registros->url(1) }}">Volver a la primera página</a>
+                @endif
+            </li>
         @endforelse
     </ul>
-    {{ $registros->links() }}
+    @if ($registros->isNotEmpty())
+        {{ $registros->links() }}
+    @endif
 @endsection

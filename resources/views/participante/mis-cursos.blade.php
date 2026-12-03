@@ -10,7 +10,21 @@
     </section>
     <section class="container catalogo-contenido" aria-label="Tus inscripciones">
         @if ($inscripciones->isEmpty())
-            <div class="surface-card catalog-empty"><span class="icon-bubble"><x-icon name="book" :size="26" /></span><div><h2>Todavía no tienes inscripciones</h2><p>Explora el catálogo y consulta las condiciones de los grupos gratuitos abiertos antes de confirmar tu inscripción.</p></div></div>
+            <div class="surface-card catalog-empty">
+                <span class="icon-bubble"><x-icon name="book" :size="26" /></span>
+                <div>
+                    @if ($inscripciones->total() > 0)
+                        <h2>Página fuera de rango</h2>
+                        <p>Tus inscripciones se encuentran en otras páginas.</p>
+                    @else
+                        <h2>Todavía no tienes inscripciones</h2>
+                        <p>Explora el catálogo y consulta las condiciones de los grupos gratuitos abiertos antes de confirmar tu inscripción.</p>
+                    @endif
+                    @if ($inscripciones->currentPage() > $inscripciones->lastPage())
+                        <a class="btn btn-outline" href="{{ $inscripciones->url(1) }}">Volver a la primera página</a>
+                    @endif
+                </div>
+            </div>
         @else
             <div class="catalogo-tarjetas">
                 @foreach ($inscripciones as $inscripcion)
@@ -43,7 +57,7 @@
                 @endforeach
             </div>
         @endif
-        @if ($inscripciones->hasPages())
+        @if ($inscripciones->isNotEmpty() && $inscripciones->hasPages())
             <nav class="catalogo-paginacion" aria-label="Paginación de mis cursos">
                 @if ($inscripciones->previousPageUrl())<a class="btn btn-outline" href="{{ $inscripciones->previousPageUrl() }}" rel="prev">Anterior</a>@endif
                 <span>Página {{ $inscripciones->currentPage() }} de {{ $inscripciones->lastPage() }}</span>
