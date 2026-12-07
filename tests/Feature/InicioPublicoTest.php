@@ -19,6 +19,8 @@ class InicioPublicoTest extends TestCase
             ->assertViewIs('publico.inicio')
             ->assertSee('Aprende algo nuevo.')
             ->assertSee('FORMACIÓN 100 % VIRTUAL')
+            ->assertSee('Aula Verde es un proyecto académico para gestionar cursos e inscripciones de capacitación 100 % virtual.')
+            ->assertSee('Las instituciones participantes pueden organizar su oferta de cursos en la plataforma.')
             ->assertSee('Todavía no hay cursos publicados.')
             ->assertSee('canales oficiales de contacto')
             ->assertDontSee('Diseño web desde cero')
@@ -31,7 +33,7 @@ class InicioPublicoTest extends TestCase
         $document = new DOMDocument;
         @$document->loadHTML('<?xml encoding="UTF-8">'.$this->get('/')->assertOk()->getContent());
         $xpath = new DOMXPath($document);
-        $links = $xpath->query('//a[@href]');
+        $links = $xpath->query('//a[@href and not(starts-with(@href, "mailto:") or starts-with(@href, "tel:"))]');
         self::assertGreaterThan(10, $links->length);
 
         foreach ($links as $link) {
@@ -44,6 +46,61 @@ class InicioPublicoTest extends TestCase
             }
             $this->get($path)->assertOk();
         }
+    }
+
+    public function test_contacto_muestra_datos_configurados_con_destinos_validos(): void
+    {
+        config(['institucional.contacto' => [
+            'correo' => 'contacto+prueba@example.test',
+            'telefono' => '+1 (202) 555-0100',
+            'horario' => 'Lunes, 09:00 a 12:00',
+            'zona_horaria' => 'America/Mexico_City',
+            'canal_privacidad' => 'Canal <interno> de prueba',
+        ]]);
+
+        $this->get(route('inicio'))->assertOk()
+            ->assertSee('href="mailto:contacto%2Bprueba@example.test"', false)
+            ->assertSee('href="tel:+12025550100"', false)
+            ->assertSee('+1 (202) 555-0100')
+            ->assertSee('Lunes, 09:00 a 12:00 (America/Mexico_City)')
+            ->assertSee('Canal <interno> de prueba')
+            ->assertDontSee('Canal <interno> de prueba', false)
+            ->assertDontSee('están pendientes de confirmación');
+    }
+
+    public function test_contacto_omite_campos_ausentes_y_destinos_invalidos(): void
+    {
+        config(['institucional.contacto' => [
+            'correo' => 'contacto@example.test',
+            'telefono' => 'javascript:alert(1)',
+            'zona_horaria' => 'America/Mexico_City',
+        ]]);
+
+        $this->get(route('inicio'))->assertOk()
+            ->assertSee('href="mailto:contacto@example.test"', false)
+            ->assertDontSee('href="tel:', false)
+            ->assertDontSee('javascript:alert(1)')
+            ->assertDontSee('Horario de atención')
+            ->assertDontSee('America/Mexico_City')
+            ->assertDontSee('Solicitudes de privacidad')
+            ->assertSee('Consultar el catálogo')
+            ->assertSee('Consultar el proceso');
+    }
+
+    public function test_contacto_con_correo_invalido_y_telefono_en_blanco_conserva_la_orientacion(): void
+    {
+        config([
+            'institucional.contacto.correo' => 'javascript:alert(1)',
+            'institucional.contacto.telefono' => '   ',
+        ]);
+
+        $this->get(route('inicio'))->assertOk()
+            ->assertSee('Los canales oficiales de contacto y los horarios de atención institucional están pendientes de confirmación.')
+            ->assertDontSee('javascript:alert(1)')
+            ->assertDontSee('href="mailto:', false)
+            ->assertDontSee('href="tel:', false)
+            ->assertSee('Consultar el catálogo')
+            ->assertSee('Consultar el proceso');
     }
 
     public function test_selector_de_tema_esta_fuera_del_menu_y_recursos_existen(): void
@@ -169,6 +226,8 @@ class InicioPublicoTest extends TestCase
         self::assertSame(2, $modalidades->length);
         self::assertSame('Aprendizaje autogestionado', $modalidades->item(0)->textContent);
         self::assertSame('Con instructor', $modalidades->item(1)->textContent);
+        self::assertStringContainsString('según las fechas y condiciones del curso', $modalidades->item(0)->parentNode->textContent);
+        self::assertStringContainsString('cuando se programen, dependen de cada edición', $modalidades->item(1)->parentNode->textContent);
 
         $pasos = $xpath->query('//section[@id="como-funciona"]//ol/li/h3');
         self::assertSame(4, $pasos->length);
@@ -181,7 +240,17 @@ class InicioPublicoTest extends TestCase
         );
 
         $contacto = '//section[@id="contacto"]';
+        self::assertSame(1, $xpath->query('//*[@id="contacto"]')->length);
+        self::assertStringContainsString(
+            'Los canales oficiales de contacto y los horarios de atención institucional están pendientes de confirmación.',
+            $xpath->evaluate('normalize-space('.$contacto.')')
+        );
+        self::assertSame(0, $xpath->query($contacto.'//form')->length);
+        // Mientras el bloque muestra el aviso de datos pendientes, no ofrece canales de atención.
+        self::assertSame(0, $xpath->query($contacto.'//a[starts-with(@href, "mailto:") or starts-with(@href, "tel:")]')->length);
         self::assertSame(1, $xpath->query($contacto.'//a[@href="'.route('cursos.index').'"]')->length);
         self::assertSame(1, $xpath->query($contacto.'//a[@href="#como-funciona"]')->length);
+        self::assertSame(1, $xpath->query('//nav//div[@class="desktop-links"]/a[@href="'.route('inicio').'#contacto"]')->length);
+        self::assertSame(1, $xpath->query('//footer//a[@href="'.route('inicio').'#contacto"]')->length);
     }
 }

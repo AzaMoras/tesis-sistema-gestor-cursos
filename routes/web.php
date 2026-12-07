@@ -13,6 +13,11 @@ use App\Http\Middleware\VerificacionCorreoHabilitada;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', InicioController::class)->name('inicio');
+Route::get('/aviso-de-privacidad', function () {
+    abort_unless(config('institucional.privacidad.habilitado') === true, 404);
+
+    return view('publico.privacidad');
+})->name('privacidad');
 Route::get('/cursos', [CatalogoCursosController::class, 'index'])->name('cursos.index');
 Route::get('/cursos/{curso}', [CatalogoCursosController::class, 'show'])->whereNumber('curso')->name('cursos.show');
 Route::get('/cursos/{curso}/acceso', [CatalogoCursosController::class, 'acceso'])->whereNumber('curso')->name('cursos.acceso');
