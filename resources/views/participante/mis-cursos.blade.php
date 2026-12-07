@@ -28,11 +28,20 @@
         @else
             <div class="catalogo-tarjetas">
                 @foreach ($inscripciones as $inscripcion)
-                    @php($grupo = $inscripcion->grupo)
-                    @php($edicion = $grupo?->edicion)
-                    @php($curso = $edicion?->curso)
+                    @php
+                        $grupo = $inscripcion->grupo;
+                        $edicion = $grupo?->edicion;
+                        $curso = $edicion?->curso;
+                        $estadoInscripcion = match ($inscripcion->estado) {
+                            'confirmada' => 'confirmada',
+                            'cancelada' => 'cancelada',
+                            'pendiente_pago' => 'pendiente de pago',
+                            default => 'estado sin identificar',
+                        };
+                        $accesoAula = $accesosAula[$inscripcion->id];
+                    @endphp
                     <article class="curso-publico mis-cursos-tarjeta">
-                        <span class="tag">Estado de inscripción: {{ $inscripcion->estado }}</span>
+                        <span class="tag">Estado de inscripción: {{ $estadoInscripcion }}</span>
                         <h2>{{ $curso?->titulo ?? 'Curso no disponible' }}</h2>
                         <p class="curso-institucion">{{ $curso?->institucion?->nombre ?? 'Institución no disponible' }}</p>
                         <dl class="mis-cursos-datos">
@@ -42,11 +51,12 @@
                             <div><dt>Fecha de inscripción ({{ config('app.timezone') }})</dt><dd>{{ $inscripcion->fecha_inscripcion?->format('d/m/Y H:i') ?? 'Sin fecha registrada' }}</dd></div>
                             @if ($inscripcion->fecha_cancelacion)<div><dt>Fecha de cancelación ({{ config('app.timezone') }})</dt><dd>{{ $inscripcion->fecha_cancelacion->format('d/m/Y H:i') }}</dd></div>@endif
                         </dl>
-                        @php($accesoAula = $accesosAula[$inscripcion->id])
+                        <div>
+                            <p><strong>{{ $accesoAula['permitido'] ? 'Aula disponible' : 'Aula no disponible' }}</strong></p>
+                            <p class="text-muted">{{ $accesoAula['mensaje'] }}</p>
+                        </div>
                         @if ($accesoAula['permitido'])
                             <a class="btn btn-primary" href="{{ route('aula.show', $inscripcion->id) }}"><x-icon name="book" :size="18" />Entrar al aula</a>
-                        @else
-                            <p class="text-muted">{{ $accesoAula['mensaje'] }}</p>
                         @endif
                         @if ($curso && $cursosPublicos->contains($curso->id))
                             <a class="btn btn-outline" href="{{ route('cursos.show', $curso->id) }}">Ver detalles del curso <x-icon name="arrow-right" :size="18" /></a>

@@ -45,7 +45,7 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->post($this->destino(), ['confirmacion' => '1'])->assertRedirect('/mis-cursos')->assertSessionHas('status', 'Tu inscripción gratuita fue confirmada correctamente.');
         $this->assertDatabaseHas('inscripciones', ['participante_id' => $user->participante->id, 'grupo_id' => $this->grupo->id, 'estado' => 'confirmada', 'precio_acordado' => 0]);
         $this->assertDatabaseHas('usuario_rol', ['user_id' => $user->id, 'rol_id' => $this->rol->id, 'institucion_id' => $this->institucion->id, 'asignado_por' => $user->id]);
-        $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee('confirmada');
+        $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee('Estado de inscripción: confirmada');
         self::assertNull($user->fresh()->email_verified_at);
     }
 
@@ -149,7 +149,7 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->inscribir()->assertRedirect('/mis-cursos');
         $mensaje = 'Tu inscripción gratuita fue confirmada correctamente.';
         $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee($this->institucion->nombre)
-            ->assertSee($this->edicion->clave)->assertSee($this->grupo->codigo)->assertSee('Autogestionado')->assertSee('19/11/2026 12:00')->assertSee('confirmada')
+            ->assertSee($this->edicion->clave)->assertSee($this->grupo->codigo)->assertSee('Autogestionado')->assertSee('19/11/2026 12:00')->assertSee('Estado de inscripción: confirmada')
             ->assertSee('<p class="aviso-flash" role="status">'.$mensaje.'</p>', false);
         $this->assertDatabaseHas('inscripciones', [
             'participante_id' => $this->usuario->participante->id,
@@ -350,7 +350,7 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->edicion->delete();
         $this->curso->delete();
         $this->institucion->delete();
-        $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee($this->institucion->nombre)->assertSee('cancelada')
+        $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee($this->institucion->nombre)->assertSee('Estado de inscripción: cancelada')
             ->assertSee('Fecha de cancelación')->assertSee('Tu registro se conserva')->assertDontSee('privado.example.test')->assertDontSee('Sesión privada')
             ->assertDontSee('href="'.route('cursos.show', $this->curso->id).'"', false);
     }
