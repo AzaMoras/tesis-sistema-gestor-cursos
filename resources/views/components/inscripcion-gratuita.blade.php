@@ -1,6 +1,24 @@
-@props(['curso', 'grupo', 'opcion'])
+@props(['curso', 'grupo', 'opcion', 'grupoConfirmado' => false])
+@php
+    $ayudaId = 'inscripcion-grupo-'.$grupo->id;
+    $errorConfirmacionId = 'confirmacion-error-'.$grupo->id;
+    $errorConfirmacion = $grupoConfirmado && $errors->has('confirmacion');
+    $orientacionEnAviso = $grupoConfirmado && in_array($opcion['mensaje'], $errors->all(), true);
+@endphp
 <div class="inscripcion-gratuita">
-    <p id="inscripcion-grupo-{{ $grupo->id }}" class="inscripcion-orientacion">{{ $opcion['mensaje'] }}</p>
+    @if ($grupoConfirmado && $errors->any())
+        <div class="catalogo-aviso inscripcion-error" id="inscripcion-aviso-{{ $grupo->id }}" role="alert">
+            <p><strong>No se completó la inscripción</strong></p>
+            <ul>
+                @foreach ($errors->getMessages() as $campo => $mensajes)
+                    <li @if ($campo === 'confirmacion') id="{{ $errorConfirmacionId }}" @endif>{{ implode(' ', $mensajes) }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+    @unless ($orientacionEnAviso)
+        <p id="{{ $ayudaId }}" class="inscripcion-orientacion">{{ $opcion['mensaje'] }}</p>
+    @endunless
     @if ($opcion['permitida'])
         @guest('web')
             <div class="button-row">
@@ -8,16 +26,19 @@
                 <a class="btn btn-outline" href="{{ route('cursos.acceso', ['curso' => $curso->id, 'destino' => 'register']) }}">Crear cuenta</a>
             </div>
         @else
-            <form method="POST" action="{{ route('inscripciones.gratuitas.store', ['curso' => $curso->id, 'grupo' => $grupo->id]) }}" aria-describedby="inscripcion-grupo-{{ $grupo->id }}">
+            <form method="POST" action="{{ route('inscripciones.gratuitas.store', ['curso' => $curso->id, 'grupo' => $grupo->id]) }}" aria-describedby="{{ $ayudaId }}">
                 @csrf
                 <label class="inscripcion-confirmacion" for="confirmacion-{{ $grupo->id }}">
-                    <input id="confirmacion-{{ $grupo->id }}" type="checkbox" name="confirmacion" value="1" required @checked((int) old('grupo_confirmado') === $grupo->id && old('confirmacion'))>
+                    <input id="confirmacion-{{ $grupo->id }}" type="checkbox" name="confirmacion" value="1" required
+                        aria-describedby="{{ $ayudaId }}{{ $errorConfirmacion ? ' '.$errorConfirmacionId : '' }}"
+                        @if ($errorConfirmacion) aria-invalid="true" @endif
+                        @checked($grupoConfirmado && old('confirmacion'))>
                     <span>Confirmo que deseo inscribirme gratuitamente al grupo {{ $grupo->codigo }} y he revisado los requisitos y condiciones de esta edición.</span>
                 </label>
                 <button class="btn btn-primary" type="submit">Inscribirme gratis <x-icon name="arrow-right" :size="18" /></button>
             </form>
         @endguest
     @else
-        <button class="btn btn-outline" type="button" disabled aria-describedby="inscripcion-grupo-{{ $grupo->id }}">Inscribirme · No disponible</button>
+        <button class="btn btn-outline" type="button" disabled aria-describedby="{{ $orientacionEnAviso ? 'inscripcion-aviso-'.$grupo->id : $ayudaId }}">Inscribirme · No disponible</button>
     @endif
 </div>

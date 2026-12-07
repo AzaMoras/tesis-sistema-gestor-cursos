@@ -23,8 +23,21 @@
                 </div>
             </li>
         @empty
-            <li class="gestion-registro">No hay materiales que mostrar. Los borradores solo serán visibles para los participantes después de publicarlos.</li>
+            <li class="gestion-registro">
+                @if ($materiales->total() > 0)
+                    <p>La página solicitada está fuera del rango de resultados.</p>
+                @elseif (request('q') || request()->filled('publicado'))
+                    <p>No hay materiales que mostrar para la búsqueda o los filtros activos. Usa Limpiar para volver al listado completo.</p>
+                @else
+                    <p>Todavía no hay materiales registrados para este módulo.</p>
+                @endif
+                @if ($materiales->currentPage() > $materiales->lastPage())
+                    <a class="btn btn-outline" href="{{ $materiales->url(1) }}">Volver a la primera página</a>
+                @endif
+            </li>
         @endforelse
     </ul>
-    {{ $materiales->links() }}
+    @if ($materiales->isNotEmpty())
+        {{ $materiales->links() }}
+    @endif
 @endsection

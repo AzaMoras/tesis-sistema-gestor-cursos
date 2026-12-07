@@ -52,7 +52,7 @@
                     <li class="feature-card"><h3>Explora los cursos</h3><p>Revisa los objetivos, requisitos y fechas publicados en el catálogo.</p></li>
                     <li class="feature-card"><h3>Accede a tu cuenta</h3><p>Inicia sesión o crea una cuenta para inscribirte.</p></li>
                     <li class="feature-card"><h3>Confirma tu inscripción</h3><p>Elige un grupo gratuito habilitado y confirma tu inscripción si cumples sus requisitos.</p></li>
-                    <li class="feature-card"><h3>Comienza a aprender</h3><p>Con tu inscripción confirmada y el acceso vigente, abre el aula desde Mis cursos para consultar los materiales y actividades disponibles.</p></li>
+                    <li class="feature-card"><h3>Comienza a aprender</h3><p>Cuando el aula esté disponible, ábrela desde Mis cursos para consultar los módulos y sus materiales externos.</p></li>
                 </ol>
             </div>
         </section>

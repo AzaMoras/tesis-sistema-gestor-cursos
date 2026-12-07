@@ -299,6 +299,20 @@ class GestionOfertaTest extends ServiceTestCase
         $this->record(CategoriaCurso::class, ['institucion_id' => $this->otraInstitucion->id, 'nombre' => 'Información ajena', 'slug' => 'ajena']);
         $this->get($this->url('categorias', '?q=Visible'))->assertOk()->assertDontSee('Información ajena')->assertViewHas('registros', fn ($lista) => $lista->total() === 16 && $lista->count() === 15);
         $this->get($this->url('categorias', '?q=Visible&page=2'))->assertOk()->assertViewHas('registros', fn ($lista) => $lista->count() === 1);
+        $this->get($this->url('categorias', '?q=Visible&page=3'))->assertOk()
+            ->assertSee('La página solicitada está fuera del rango de resultados.')
+            ->assertSee('href="'.e(url($this->url('categorias', '?q=Visible&page=1'))).'">Volver a la primera página', false)
+            ->assertDontSee('Información ajena')->assertDontSee('No hay registros que coincidan');
+        $this->get($this->url('categorias', '?estado=borrador'))->assertOk()
+            ->assertSee('No hay registros que coincidan')->assertDontSee('Todavía no hay registros de este tipo');
+    }
+
+    public function test_listado_de_oferta_sin_registros_orienta_a_la_creacion_autorizada(): void
+    {
+        $this->grupo->delete();
+
+        $this->get($this->url('grupos'))->assertOk()->assertSee('Todavía no hay registros de este tipo')
+            ->assertSee('Crear grupo')->assertDontSee('No hay registros que coincidan');
     }
 
     public function test_borradores_con_descendientes_operativos_no_son_editables(): void

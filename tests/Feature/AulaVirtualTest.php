@@ -40,10 +40,13 @@ class AulaVirtualTest extends InscripcionPublicaTestCase
 
     public function test_inscrito_confirmado_accede_a_su_aula_real_desde_mis_cursos(): void
     {
-        $this->actingAs($this->usuario)->get('/mis-cursos')->assertOk()->assertSee('Entrar al aula')->assertSee($this->aula(), false)->assertSee('19/11/2026');
+        $this->actingAs($this->usuario)->get('/mis-cursos')->assertOk()
+            ->assertSeeInOrder(['Estado de inscripción: confirmada', 'Aula disponible', 'vigencia académica está pendiente', 'Entrar al aula'])
+            ->assertSee($this->aula(), false)->assertSee('19/11/2026');
         $this->get($this->aula())->assertOk()->assertSee('Hardware introductorio')->assertSee('Institución de prueba')
             ->assertSee('Fundamentos del hardware')->assertSee('Material privado publicado')->assertSee('vigencia académica está pendiente')
             ->assertSee('target="_blank"', false)->assertSee('rel="noopener noreferrer"', false)->assertSee('referrerpolicy="no-referrer"', false)
+            ->assertSee('<span class="sr-only"> (abre una pestaña nueva)</span>', false)
             ->assertHeader('Cache-Control', 'no-store, private')->assertDontSee('100%');
         $this->assertDatabaseCount('inscripciones', 1);
         self::assertNull($this->inscripcion->fresh()->acceso_inicia_at);
@@ -65,7 +68,14 @@ class AulaVirtualTest extends InscripcionPublicaTestCase
             ['estado' => 'confirmada', 'fecha_inscripcion' => now()->addDay()], ['estado' => 'confirmada', 'fecha_inscripcion' => now(), 'fecha_cancelacion' => now()]] as $cambios) {
             $this->inscripcion->forceFill($cambios)->save();
             $this->get($this->aula())->assertForbidden()->assertSee('inscripción confirmada y no cancelada')->assertDontSee('Material privado publicado');
-            $this->get('/mis-cursos')->assertOk()->assertDontSee('Entrar al aula')->assertSee('Hardware introductorio');
+            $etiqueta = match ($cambios['estado']) {
+                'cancelada' => 'cancelada',
+                'pendiente_pago' => 'pendiente de pago',
+                'confirmada' => 'confirmada',
+            };
+            $this->get('/mis-cursos')->assertOk()->assertDontSee('Entrar al aula')->assertSee('Hardware introductorio')
+                ->assertSee('Estado de inscripción: '.$etiqueta)->assertSee('Aula no disponible')
+                ->assertSee('El aula requiere una inscripción confirmada y no cancelada.');
         }
         $this->assertDatabaseCount('inscripciones', 1);
     }
@@ -119,14 +129,22 @@ class AulaVirtualTest extends InscripcionPublicaTestCase
         }
         $this->actingAs($this->usuario)->get($this->aula())->assertOk()->assertSee('Material privado publicado')
             ->assertDontSee('Borrador secreto')->assertDontSee('Enlace peligroso')->assertDontSee('javascript:', false)->assertDontSee('Archivo privado')->assertDontSee('privado/documento.pdf')->assertDontSee('Tipo no habilitado');
+
+        $this->material->forceFill(['publicado' => false])->save();
+        $this->get($this->aula())->assertOk()->assertSee('Por ahora no hay materiales disponibles para este módulo.')
+            ->assertDontSee('Material privado publicado')->assertDontSee('Borrador secreto')
+            ->assertDontSee('Enlace peligroso')->assertDontSee('Archivo privado')->assertDontSee('Tipo no habilitado');
     }
 
     public function test_materiales_y_modulos_eliminados_no_se_muestran(): void
     {
         $this->material->delete();
-        $this->actingAs($this->usuario)->get($this->aula())->assertOk()->assertDontSee('Material privado publicado')->assertSee('todavía no tiene materiales publicados');
+        $this->actingAs($this->usuario)->get($this->aula())->assertOk()->assertDontSee('Material privado publicado')
+            ->assertSee('Por ahora no hay materiales disponibles para este módulo.');
         $this->modulo->delete();
-        $this->get($this->aula())->assertOk()->assertDontSee('Fundamentos del hardware')->assertSee('El contenido está en preparación');
+        $this->get($this->aula())->assertOk()->assertDontSee('Fundamentos del hardware')
+            ->assertSee('El contenido está en preparación')->assertSee('href="'.route('mis-cursos').'">Volver a Mis cursos', false)
+            ->assertDontSee('class="aula-indice"', false)->assertDontSee('Comienza a explorar');
     }
 
     public function test_presenta_modulos_y_materiales_ordenados_y_estados_vacios(): void
@@ -134,7 +152,7 @@ class AulaVirtualTest extends InscripcionPublicaTestCase
         $this->record(ModuloCurso::class, ['curso_id' => $this->curso->id, 'titulo' => 'Módulo anterior vacío', 'orden' => 5, 'obligatorio' => false]);
         $this->record(MaterialCurso::class, ['modulo_id' => $this->modulo->id, 'titulo' => 'Primer recurso', 'tipo' => 'video', 'url_externa' => 'https://example.org/video', 'orden' => 5, 'publicado' => true]);
         $this->actingAs($this->usuario)->get($this->aula())->assertOk()->assertSeeInOrder(['Módulo anterior vacío', 'Fundamentos del hardware'])
-            ->assertSeeInOrder(['Primer recurso', 'Material privado publicado'])->assertSee('todavía no tiene materiales publicados');
+            ->assertSeeInOrder(['Primer recurso', 'Material privado publicado'])->assertSee('Por ahora no hay materiales disponibles para este módulo.');
     }
 
     public function test_curso_publico_no_expone_modulos_ni_materiales_privados(): void
@@ -156,9 +174,10 @@ class AulaVirtualTest extends InscripcionPublicaTestCase
         $this->edicion->forceFill(['tipo_vigencia' => 'con_vencimiento', 'duracion_acceso_dias' => 30])->save();
         $this->inscripcion->forceFill(['acceso_inicia_at' => now(), 'acceso_vence_at' => now()->addDay()])->save();
         $this->actingAs($this->usuario)->get($this->aula())->assertOk()->assertSee('20/11/2026 12:00 UTC');
+        $this->get('/mis-cursos')->assertOk()->assertSeeInOrder(['Aula disponible', 'Acceso vigente hasta 20/11/2026 12:00 UTC.', 'Entrar al aula']);
         $this->travelTo(now()->addDay());
         $this->get($this->aula())->assertForbidden()->assertDontSee('Material privado publicado');
-        $this->get('/mis-cursos')->assertOk()->assertDontSee('Entrar al aula');
+        $this->get('/mis-cursos')->assertOk()->assertSee('Aula no disponible')->assertSee('no está activado o ya venció')->assertDontSee('Entrar al aula');
         $this->assertDatabaseCount('inscripciones', 1);
     }
 

@@ -175,6 +175,10 @@ class InicioPublicoTest extends TestCase
         foreach (['Explora los cursos', 'Accede a tu cuenta', 'Confirma tu inscripción', 'Comienza a aprender'] as $indice => $titulo) {
             self::assertSame($titulo, $pasos->item($indice)->textContent);
         }
+        self::assertSame(
+            'Cuando el aula esté disponible, ábrela desde Mis cursos para consultar los módulos y sus materiales externos.',
+            $xpath->evaluate('string(//section[@id="como-funciona"]//ol/li[last()]/p)')
+        );
 
         $contacto = '//section[@id="contacto"]';
         self::assertSame(1, $xpath->query($contacto.'//a[@href="'.route('cursos.index').'"]')->length);

@@ -14,8 +14,21 @@
                 <div class="gestion-acciones"><a class="btn btn-primary" href="{{ route('gestion.contenido.curso', [$institucion->id, $cursoListado->id]) }}"><x-icon name="layers" :size="18" />Administrar contenido<span class="sr-only"> de {{ $cursoListado->titulo }}</span></a></div>
             </li>
         @empty
-            <li class="gestion-registro">No hay cursos que coincidan. Crea un curso en la sección Cursos o cambia la búsqueda.</li>
+            <li class="gestion-registro">
+                @if ($cursos->total() > 0)
+                    <p>La página solicitada está fuera del rango de resultados.</p>
+                @elseif (request('q'))
+                    <p>No hay cursos que coincidan con la búsqueda. Usa Limpiar para volver al listado completo.</p>
+                @else
+                    <p>Todavía no hay cursos en esta institución. Puedes crearlos en la sección Cursos.</p>
+                @endif
+                @if ($cursos->currentPage() > $cursos->lastPage())
+                    <a class="btn btn-outline" href="{{ $cursos->url(1) }}">Volver a la primera página</a>
+                @endif
+            </li>
         @endforelse
     </ul>
-    {{ $cursos->links() }}
+    @if ($cursos->isNotEmpty())
+        {{ $cursos->links() }}
+    @endif
 @endsection

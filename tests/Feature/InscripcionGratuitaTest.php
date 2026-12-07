@@ -45,7 +45,7 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->post($this->destino(), ['confirmacion' => '1'])->assertRedirect('/mis-cursos')->assertSessionHas('status', 'Tu inscripción gratuita fue confirmada correctamente.');
         $this->assertDatabaseHas('inscripciones', ['participante_id' => $user->participante->id, 'grupo_id' => $this->grupo->id, 'estado' => 'confirmada', 'precio_acordado' => 0]);
         $this->assertDatabaseHas('usuario_rol', ['user_id' => $user->id, 'rol_id' => $this->rol->id, 'institucion_id' => $this->institucion->id, 'asignado_por' => $user->id]);
-        $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee('confirmada');
+        $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee('Estado de inscripción: confirmada');
         self::assertNull($user->fresh()->email_verified_at);
     }
 
@@ -69,7 +69,8 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
 
     public function test_confirmacion_explicita_obligatoria_y_campos_manipulados_rechazados(): void
     {
-        $this->inscribir([])->assertSessionHasErrors('confirmacion');
+        $this->inscribir([])->assertRedirect(route('cursos.show', $this->curso->id).'#grupo-'.$this->grupo->id)
+            ->assertSessionHasErrors('confirmacion');
         $this->inscribir(['confirmacion' => '0'])->assertSessionHasErrors('confirmacion');
         foreach (['participante_id', 'user_id', 'institucion_id', 'rol_id', 'precio', 'estado', 'cupo_maximo', 'grupo_id'] as $campo) {
             $this->inscribir(['confirmacion' => '1', $campo => '999'])->assertSessionHasErrors('solicitud');
@@ -78,11 +79,84 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->assertDatabaseCount('inscripciones', 0);
     }
 
+    public function test_error_de_confirmacion_solo_se_asocia_al_grupo_que_lo_origino(): void
+    {
+        $otroGrupo = $this->record(Grupo::class, [
+            'edicion_id' => $this->edicion->id,
+            'codigo' => 'GR-02',
+            'cupo_maximo' => 2,
+            'estado' => 'abierta',
+        ]);
+        $grupoId = $this->grupo->id;
+        $mensaje = 'Confirma expresamente tu inscripción gratuita al grupo.';
+
+        $this->followingRedirects();
+        $respuesta = $this->inscribir([])->assertOk();
+        $html = new \DOMDocument;
+        $html->loadHTML('<?xml encoding="UTF-8">'.$respuesta->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($html);
+
+        self::assertSame(1, $xpath->query("//div[@id='grupo-{$grupoId}']//*[@role='alert'][contains(., '{$mensaje}')]")->length);
+        self::assertSame(1, substr_count($respuesta->getContent(), $mensaje));
+        self::assertSame(1, $xpath->query("//*[@role='alert'][contains(., 'No se completó la inscripción')]")->length);
+        self::assertSame(1, $xpath->query("//input[@id='confirmacion-{$grupoId}'][@aria-invalid='true'][not(@checked)]")->length);
+        self::assertSame(1, $xpath->query("//input[@id='confirmacion-{$otroGrupo->id}'][not(@aria-invalid or @checked)]")->length);
+        self::assertSame(0, $xpath->query("//div[@id='grupo-{$otroGrupo->id}']//*[@role='alert']")->length);
+
+        foreach ([$grupoId, $otroGrupo->id] as $id) {
+            $referencias = ["inscripcion-grupo-{$id}"];
+            if ($id === $grupoId) {
+                $referencias[] = "confirmacion-error-{$id}";
+            }
+            self::assertSame(implode(' ', $referencias), $xpath->evaluate("string(//input[@id='confirmacion-{$id}']/@aria-describedby)"));
+            foreach ($referencias as $referencia) {
+                self::assertSame(1, $xpath->query("//*[@id='{$referencia}']")->length);
+                self::assertSame(1, $xpath->query("//div[@id='grupo-{$id}']//*[@id='{$referencia}']")->length);
+            }
+        }
+
+        $this->assertDatabaseCount('inscripciones', 0);
+    }
+
+    public function test_error_de_grupo_no_visible_conserva_un_resumen_general(): void
+    {
+        $this->grupo->forceFill(['estado' => 'cerrada'])->save();
+        $this->followingRedirects();
+        $this->inscribir([])->assertOk()
+            ->assertSee('No se completó la inscripción')
+            ->assertSee('Confirma expresamente tu inscripción gratuita al grupo.')
+            ->assertDontSee('id="grupo-'.$this->grupo->id.'"', false)
+            ->assertDontSee('id="confirmacion-error-'.$this->grupo->id.'"', false);
+        $this->assertDatabaseCount('inscripciones', 0);
+    }
+
+    public function test_error_general_del_grupo_conserva_la_confirmacion_sin_marcar_el_checkbox_invalido(): void
+    {
+        $this->followingRedirects();
+        $respuesta = $this->inscribir(['confirmacion' => '1', 'grupo_id' => '999'])->assertOk()
+            ->assertSee('La solicitud contiene campos no permitidos.');
+        $html = new \DOMDocument;
+        $html->loadHTML($respuesta->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($html);
+        $grupoId = $this->grupo->id;
+        self::assertSame(1, $xpath->query("//div[@id='grupo-{$grupoId}']//*[@role='alert']")->length);
+        self::assertSame(1, $xpath->query("//input[@id='confirmacion-{$grupoId}'][@checked][not(@aria-invalid)]")->length);
+        $this->assertDatabaseCount('inscripciones', 0);
+    }
+
     public function test_confirmacion_valida_es_real_y_mis_cursos_muestra_relaciones(): void
     {
         $this->inscribir()->assertRedirect('/mis-cursos');
+        $mensaje = 'Tu inscripción gratuita fue confirmada correctamente.';
         $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee($this->institucion->nombre)
-            ->assertSee($this->edicion->clave)->assertSee($this->grupo->codigo)->assertSee('Autogestionado')->assertSee('19/11/2026 12:00')->assertSee('confirmada');
+            ->assertSee($this->edicion->clave)->assertSee($this->grupo->codigo)->assertSee('Autogestionado')->assertSee('19/11/2026 12:00')->assertSee('Estado de inscripción: confirmada')
+            ->assertSee('<p class="aviso-flash" role="status">'.$mensaje.'</p>', false);
+        $this->assertDatabaseHas('inscripciones', [
+            'participante_id' => $this->usuario->participante->id,
+            'grupo_id' => $this->grupo->id,
+            'estado' => 'confirmada',
+        ]);
+        $this->get('/mis-cursos')->assertOk()->assertDontSee($mensaje);
         $this->get('/cursos/'.$this->curso->id)->assertOk()->assertSee('Ya tienes una inscripción en este grupo')->assertDontSee('name="confirmacion"', false);
         $this->get('/mi-cuenta')->assertOk()->assertSee('href="'.route('mis-cursos').'"', false)->assertDontSee('Panel de gestión');
         $this->get('/gestion/'.$this->institucion->id.'/cursos')->assertForbidden();
@@ -276,7 +350,7 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->edicion->delete();
         $this->curso->delete();
         $this->institucion->delete();
-        $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee($this->institucion->nombre)->assertSee('cancelada')
+        $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee($this->institucion->nombre)->assertSee('Estado de inscripción: cancelada')
             ->assertSee('Fecha de cancelación')->assertSee('Tu registro se conserva')->assertDontSee('privado.example.test')->assertDontSee('Sesión privada')
             ->assertDontSee('href="'.route('cursos.show', $this->curso->id).'"', false);
     }
@@ -290,6 +364,14 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->getJson('/mis-cursos')->assertUnauthorized();
     }
 
+    public function test_mis_cursos_sin_inscripciones_orienta_al_catalogo_aun_en_una_pagina_alta(): void
+    {
+        $this->actingAs($this->usuario)->get('/mis-cursos?page=3')->assertOk()
+            ->assertSee('Todavía no tienes inscripciones')->assertSee('href="'.route('cursos.index').'"', false)
+            ->assertSee('href="'.route('mis-cursos', ['page' => 1]).'">Volver a la primera página', false)
+            ->assertDontSee('Página 3 de 1')->assertDontSee('Página fuera de rango');
+    }
+
     public function test_mis_cursos_pagina_el_historial_del_propietario(): void
     {
         app(InscripcionService::class)->inscribirGratuita($this->usuario, $this->curso->id, $this->grupo->id);
@@ -299,6 +381,9 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         }
         $this->actingAs($this->usuario)->get('/mis-cursos')->assertOk()->assertSee('Página 1 de 2')->assertSee('GR-13')->assertDontSee('GR-01');
         $this->get('/mis-cursos?page=2')->assertOk()->assertSee('Página 2 de 2')->assertSee('GR-01')->assertDontSee('GR-13');
+        $this->get('/mis-cursos?page=3')->assertOk()->assertSee('Tus inscripciones se encuentran en otras páginas.')
+            ->assertSee('href="'.route('mis-cursos', ['page' => 1]).'">Volver a la primera página', false)
+            ->assertDontSee('Todavía no tienes inscripciones')->assertDontSee('Página 3 de 2');
         $this->assertDatabaseCount('usuario_rol', 1);
     }
 }

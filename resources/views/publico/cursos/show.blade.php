@@ -2,6 +2,10 @@
 @section('titulo', $curso->titulo)
 
 @section('contenido')
+    @php
+        $grupoConfirmado = (int) old('grupo_confirmado');
+        $errorConGrupoVisible = isset($opciones[$grupoConfirmado]);
+    @endphp
     <div class="container curso-detalle">
         <a class="btn btn-outline" href="{{ route('cursos.index') }}"><x-icon name="arrow-left" :size="18" /> Volver al catálogo</a>
         <header class="curso-cabecera">
@@ -12,8 +16,8 @@
                 <span class="curso-institucion">{{ $curso->institucion->nombre }}</span>
             </div>
         </header>
-        @if ($errors->any())
-            <div class="catalogo-aviso" role="alert"><h2>No se completó la inscripción</h2><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul><p>Revisa las condiciones del grupo antes de volver a confirmar.</p></div>
+        @if ($errors->any() && ! $errorConGrupoVisible)
+            <div class="catalogo-aviso" role="alert"><h2>No se completó la inscripción</h2><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul><p>Consulta los grupos disponibles en esta ficha.</p></div>
         @endif
         <div class="curso-introduccion">
             <section class="curso-seccion" aria-labelledby="descripcion-titulo"><h2 id="descripcion-titulo">Acerca del curso</h2><p class="texto-con-saltos">{{ $curso->descripcion }}</p></section>
@@ -58,7 +62,7 @@
                             @else
                                 <p>No hay horarios de sesiones publicados para este grupo.</p>
                             @endif
-                            <x-inscripcion-gratuita :curso="$curso" :grupo="$grupo" :opcion="$opciones[$grupo->id]" />
+                            <x-inscripcion-gratuita :curso="$curso" :grupo="$grupo" :opcion="$opciones[$grupo->id]" :grupo-confirmado="$grupoConfirmado === $grupo->id" />
                         </div>
                     @empty
                         <p>No hay grupos abiertos publicados para esta edición.</p>
