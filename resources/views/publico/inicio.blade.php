@@ -78,9 +78,40 @@
         </section>
 
         <section class="container inicio-contacto" id="contacto" aria-labelledby="contacto-titulo">
+            @php
+                $correo = trim((string) config('institucional.contacto.correo'));
+                $telefono = trim((string) config('institucional.contacto.telefono'));
+                $numero = preg_replace('/[\s().-]+/', '', $telefono);
+                $horario = trim((string) config('institucional.contacto.horario'));
+                $zonaHoraria = trim((string) config('institucional.contacto.zona_horaria'));
+                $canalPrivacidad = trim((string) config('institucional.contacto.canal_privacidad'));
+                $correoValido = filter_var($correo, FILTER_VALIDATE_EMAIL) !== false;
+                $telefonoValido = preg_match('/\A\+?[0-9]+\z/', $numero) === 1;
+            @endphp
             <div class="section-heading">
                 <h2 id="contacto-titulo">Información y contacto</h2>
-                <p>Los canales oficiales de contacto y los horarios de atención institucional están pendientes de confirmación.</p>
+                @if (! $correoValido && ! $telefonoValido && $horario === '' && $canalPrivacidad === '')
+                    <p>Los canales oficiales de contacto y los horarios de atención institucional están pendientes de confirmación.</p>
+                @else
+                    <dl>
+                        @if ($correoValido)
+                            <dt>Correo institucional</dt>
+                            <dd><a class="btn btn-outline" href="mailto:{{ str_replace('%40', '@', rawurlencode($correo)) }}">{{ $correo }}</a></dd>
+                        @endif
+                        @if ($telefonoValido)
+                            <dt>Teléfono</dt>
+                            <dd><a class="btn btn-outline" href="tel:{{ $numero }}">{{ $telefono }}</a></dd>
+                        @endif
+                        @if ($horario !== '')
+                            <dt>Horario de atención</dt>
+                            <dd>{{ $horario }}@if ($zonaHoraria !== '') ({{ $zonaHoraria }})@endif</dd>
+                        @endif
+                        @if ($canalPrivacidad !== '')
+                            <dt>Solicitudes de privacidad</dt>
+                            <dd>{{ $canalPrivacidad }}</dd>
+                        @endif
+                    </dl>
+                @endif
             </div>
             <div class="feature-grid">
                 <article class="feature-card">

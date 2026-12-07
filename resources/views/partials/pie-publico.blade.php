@@ -15,6 +15,9 @@
             <h3>Información</h3>
             <ul class="footer-links">
                 <li><a href="{{ route('inicio') }}#contacto">Contacto</a></li>
+                @if (config('institucional.privacidad.habilitado') === true)
+                    <li><a href="{{ route('privacidad') }}" class="{{ request()->routeIs('privacidad') ? 'is-active' : '' }}" @if(request()->routeIs('privacidad')) aria-current="page" @endif>Aviso de privacidad</a></li>
+                @endif
             </ul>
             <p>Consulta las condiciones de inscripción de cada grupo. Por ahora, solo se admiten inscripciones gratuitas habilitadas.</p>
         </div>

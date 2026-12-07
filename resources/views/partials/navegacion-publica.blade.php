@@ -6,6 +6,9 @@
             <a href="{{ route('cursos.index') }}" class="{{ request()->routeIs('cursos.index', 'cursos.show') ? 'is-active' : '' }}" @if(request()->routeIs('cursos.index')) aria-current="page" @endif>Cursos</a>
             <a href="{{ route('inicio') }}#como-funciona">Cómo funciona</a>
             <a href="{{ route('inicio') }}#contacto">Contacto</a>
+            @if (config('institucional.privacidad.habilitado') === true)
+                <a href="{{ route('privacidad') }}" class="{{ request()->routeIs('privacidad') ? 'is-active' : '' }}" @if(request()->routeIs('privacidad')) aria-current="page" @endif>Aviso de privacidad</a>
+            @endif
         </div>
         <details class="public-mobile-menu" data-public-mobile-menu>
             <summary aria-label="Mostrar navegación"><x-icon name="menu" :size="22" /></summary>
@@ -14,6 +17,9 @@
                 <a href="{{ route('cursos.index') }}" class="{{ request()->routeIs('cursos.index', 'cursos.show') ? 'is-active' : '' }}" @if(request()->routeIs('cursos.index')) aria-current="page" @endif>Cursos</a>
                 <a href="{{ route('inicio') }}#como-funciona">Cómo funciona</a>
                 <a href="{{ route('inicio') }}#contacto">Contacto</a>
+                @if (config('institucional.privacidad.habilitado') === true)
+                    <a href="{{ route('privacidad') }}" class="{{ request()->routeIs('privacidad') ? 'is-active' : '' }}" @if(request()->routeIs('privacidad')) aria-current="page" @endif>Aviso de privacidad</a>
+                @endif
             </div>
         </details>
         <div class="header-actions">

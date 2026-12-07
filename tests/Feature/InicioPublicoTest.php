@@ -48,6 +48,45 @@ class InicioPublicoTest extends TestCase
         }
     }
 
+    public function test_contacto_muestra_datos_configurados_con_destinos_validos(): void
+    {
+        config(['institucional.contacto' => [
+            'correo' => 'contacto+prueba@example.test',
+            'telefono' => '+1 (202) 555-0100',
+            'horario' => 'Lunes, 09:00 a 12:00',
+            'zona_horaria' => 'America/Mexico_City',
+            'canal_privacidad' => 'Canal <interno> de prueba',
+        ]]);
+
+        $this->get(route('inicio'))->assertOk()
+            ->assertSee('href="mailto:contacto%2Bprueba@example.test"', false)
+            ->assertSee('href="tel:+12025550100"', false)
+            ->assertSee('+1 (202) 555-0100')
+            ->assertSee('Lunes, 09:00 a 12:00 (America/Mexico_City)')
+            ->assertSee('Canal <interno> de prueba')
+            ->assertDontSee('Canal <interno> de prueba', false)
+            ->assertDontSee('están pendientes de confirmación');
+    }
+
+    public function test_contacto_omite_campos_ausentes_y_destinos_invalidos(): void
+    {
+        config(['institucional.contacto' => [
+            'correo' => 'contacto@example.test',
+            'telefono' => 'javascript:alert(1)',
+            'zona_horaria' => 'America/Mexico_City',
+        ]]);
+
+        $this->get(route('inicio'))->assertOk()
+            ->assertSee('href="mailto:contacto@example.test"', false)
+            ->assertDontSee('href="tel:', false)
+            ->assertDontSee('javascript:alert(1)')
+            ->assertDontSee('Horario de atención')
+            ->assertDontSee('America/Mexico_City')
+            ->assertDontSee('Solicitudes de privacidad')
+            ->assertSee('Consultar el catálogo')
+            ->assertSee('Consultar el proceso');
+    }
+
     public function test_selector_de_tema_esta_fuera_del_menu_y_recursos_existen(): void
     {
         $document = new DOMDocument;
