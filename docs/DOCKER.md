@@ -152,6 +152,25 @@ Confirma en la bandeja de Mailpit que llegó el mensaje para `prueba@example.tes
 Puedes verificar el soporte de tiempos de espera del worker mediante
 `docker compose --profile mail exec -T mail-worker php --ri pcntl`.
 
+### Recuperación de contraseña
+
+Antes de probar el flujo, confirma que la migración de recuperación esté aplicada en
+la base local que elegiste. Compose usa sesiones en base de datos: al pasar de
+archivos a MariaDB, las sesiones anteriores dejan de dar acceso y cada persona
+debe iniciar sesión de nuevo. Los archivos existentes se conservan.
+
+Con Mailpit y el worker activos, abre `http://localhost:8080/login` y selecciona
+«¿Olvidaste tu contraseña?». Usa una cuenta de prueba activa con un correo de
+`example.test`. Abre el mensaje en Mailpit, elige una contraseña nueva e inicia
+sesión con ella. Abrir el enlace otra vez permite mostrar el formulario, pero
+no permite volver a consumir el código. Para ensayar la revocación, inicia
+sesión con esa cuenta en otro navegador antes de restablecerla.
+
+Las dos pantallas usan recursos de la propia aplicación. El código viaja en el
+fragmento del enlace hasta que se confirma el formulario. Si el navegador no
+completa el código, copia el que aparece en el correo. Si hay un error al
+validar el formulario, vuelve a abrir el enlace o pega el código otra vez.
+
 ### Suite de pruebas con SQLite en memoria
 
 ```powershell

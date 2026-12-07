@@ -39,7 +39,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -w /workspace \
   php:8.4-cli-bookworm php scripts/docker-init.php --production
 ```
 
-3. Mantén `.docker/production` en modo 0700 y los dos archivos `*-mariadb.env` en 0600. Edita `app-mariadb.env` con un editor privado. Define `APP_ENV=production`, `APP_DEBUG=false` y `APP_URL=https://<dominio>` sin barra final. Conserva la `APP_KEY` de 32 bytes generada por el inicializador y las credenciales de BD coordinadas por 08A. Configura `SESSION_SECURE_COOKIE=true`, `SESSION_HTTP_ONLY=true`, `SESSION_SAME_SITE=lax`, `SESSION_DRIVER=file` y deja `SESSION_DOMAIN` sin definir para usar una cookie del host. Usa `LOG_CHANNEL=stderr`, `LOG_LEVEL=warning`, `MAIL_MAILER=array` y `EMAIL_VERIFICATION_ENABLED=false` mientras falte SMTP. Si migras mediante `--from-postgres`, agrega explícitamente estos ajustes al archivo generado.
+3. Mantén `.docker/production` en modo 0700 y los dos archivos `*-mariadb.env` en 0600. Edita `app-mariadb.env` con un editor privado. Define `APP_ENV=production`, `APP_DEBUG=false` y `APP_URL=https://<dominio>` sin barra final. Conserva la `APP_KEY` de 32 bytes generada por el inicializador y las credenciales de BD coordinadas por 08A. Configura `SESSION_SECURE_COOKIE=true`, `SESSION_HTTP_ONLY=true`, `SESSION_SAME_SITE=lax`, `SESSION_DRIVER=database` y deja `SESSION_DOMAIN` sin definir para usar una cookie del host. Usa `LOG_CHANNEL=stderr`, `LOG_LEVEL=warning`, `MAIL_MAILER=array`, `PASSWORD_RECOVERY_ENABLED=false` y `EMAIL_VERIFICATION_ENABLED=false` mientras falte SMTP. Si migras mediante `--from-postgres`, agrega explícitamente estos ajustes al archivo generado.
 4. Guarda una copia cifrada de la clave y los archivos privados, con acceso auditado. Las variables del contenedor son accesibles para operadores de Docker, así que restringe ese acceso. Usa `compose config --quiet` para revisar el modelo sin volcar variables resueltas. Cambiar contraseñas en un archivo no rota las cuentas de un volumen MariaDB inicializado. Coordina la rotación en MariaDB y en ambos archivos y comprueba las conexiones tras recrear el servicio afectado. Conserva `APP_KEY` entre actualizaciones y restauraciones. Cualquier rotación de esa clave requiere un plan para descifrar los datos previos y gestionar sesiones y enlaces firmados.
 5. Elige un dominio ASCII en minúsculas y una etiqueta única por versión. Crea los archivos auxiliares y define el comando Compose para esta sesión de shell. Sustituye los valores de ejemplo antes de ejecutarlo.
 
@@ -137,10 +137,48 @@ de tiempo máximo por trabajo. El tiempo de espera de red SMTP es de
 10 segundos y la reserva de un trabajo dura 90 segundos.
 
 Revisa el estado del servicio, la profundidad de la cola y los trabajos
-fallidos con acceso restringido a la operación. Los trabajos futuros que
-contengan datos de recuperación deben cifrar sus datos y omitir contenido
-del mensaje y tokens de los registros. La configuración de sesiones por
-archivo sigue vigente en este bloque.
+fallidos con acceso restringido a la operación. Los trabajos de recuperación
+se cifran y sus fallos de entrega se registran con un mensaje genérico.
+
+### Activación de la recuperación
+
+Aplica y verifica la migración de cuotas y disparadores antes de habilitar
+`PASSWORD_RECOVERY_ENABLED=true` en la aplicación y el worker. La cuenta que
+ejecuta las migraciones necesita permiso `TRIGGER` en el esquema. Confirma
+`APP_URL` como el origen HTTPS público y desactiva la reescritura de enlaces
+de recuperación por seguimiento en el proveedor. Valida una entrega con un
+buzón autorizado antes de exponer el flujo.
+
+Compose usa la misma conexión MariaDB para sesiones y cuentas. Los usuarios
+con sesiones previas por archivo tendrán que iniciar sesión de nuevo al
+recrear la aplicación. Los archivos de sesión se conservan. Tras un cambio de
+contraseña se eliminan las sesiones de esa cuenta y se rota `remember_token`.
+
+| Límite | Variable | Predeterminado |
+| --- | --- | --- |
+| Solicitudes por IP en 60 s | `PASSWORD_RECOVERY_REQUESTS_PER_MINUTE` | 5 |
+| Solicitudes por correo en 1 h | `PASSWORD_RECOVERY_REQUESTS_PER_EMAIL_HOUR` | 3 |
+| Intervalo por correo entre emisiones y entre intentos de entrega | `PASSWORD_RECOVERY_SEND_INTERVAL` | 60 s |
+| Intentos de restablecimiento por IP en 60 s | `PASSWORD_RECOVERY_RESETS_PER_MINUTE` | 5 |
+| Fallos por correo en 15 min | `PASSWORD_RECOVERY_FAILURES_PER_EMAIL` | 10 |
+| Vigencia del token | `PASSWORD_RECOVERY_EXPIRE_MINUTES` | 30 min |
+| Entregas en 5 min | `PASSWORD_RECOVERY_DELIVERIES_PER_FIVE_MINUTES` | 10 |
+| Entregas en 1 h | `PASSWORD_RECOVERY_DELIVERIES_PER_HOUR` | 100 |
+| Entregas en 24 h | `PASSWORD_RECOVERY_DELIVERIES_PER_DAY` | 200 |
+| Trabajos admitidos en la cola `mail` | `PASSWORD_RECOVERY_QUEUE_CAPACITY` | 100 |
+| Antigüedad máxima de una solicitud o entrega en cola | `PASSWORD_RECOVERY_QUEUE_MAX_AGE` | 300 s |
+
+Los límites temporales usan ventanas deslizantes. Cada intento de contacto
+con el relay reserva presupuesto, incluidos los reintentos. En recuperación,
+la espera de reintento cubre al menos el intervalo por correo. Una cola detenida
+conserva sus filas hasta que el worker vuelve a consumirlas. Los trabajos
+caducados se descartan al procesarlos. Puedes depurar hashes caducados con
+`php artisan auth:clear-resets users`.
+
+Los disparadores invalidan tokens al cambiar correo, estado de cuenta o baja
+lógica, incluso con escrituras masivas, y al eliminar definitivamente la
+cuenta. La Issue #42 debe conservar estos disparadores, normalizar correos y
+coordinar cualquier cambio de identidad o sesión con el mismo esquema.
 
 ## Comprobaciones
 

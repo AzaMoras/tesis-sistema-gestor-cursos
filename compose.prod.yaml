@@ -16,6 +16,7 @@ services:
       AULA_PRODUCTION: "1"
       AULA_DOMAIN: ${AULA_DOMAIN:-aula.invalid}
       MAIL_REQUIRE_TLS: "true"
+      SESSION_DRIVER: database
     volumes:
       - storage:/var/www/html/storage
     networks: [web, database]

@@ -36,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['codigo']);
         $respuestaJsonPublica = new RespuestaJsonPublica;
         $exceptions->render($respuestaJsonPublica->registrarDelegacion(...));
         $exceptions->respond($respuestaJsonPublica);

@@ -9,6 +9,7 @@ x-mailpit-smtp: &mailpit-smtp
   MAIL_USERNAME: ""
   MAIL_PASSWORD: ""
   MAIL_FROM_ADDRESS: aula-verde@example.test
+  PASSWORD_RECOVERY_ENABLED: "true"
 services:
   app:
     build:
@@ -16,7 +17,9 @@ services:
       target: runtime
     user: "33:33"
     env_file: .docker/local/app-mariadb.env
-    environment: *mailpit-smtp
+    environment:
+      <<: *mailpit-smtp
+      SESSION_DRIVER: database
     volumes:
       - storage:/var/www/html/storage
     networks: [web, database]
