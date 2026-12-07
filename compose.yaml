@@ -1,4 +1,14 @@
 name: aula-verde-local
+x-mailpit-smtp: &mailpit-smtp
+  MAIL_MAILER: smtp
+  MAIL_SCHEME: smtp
+  MAIL_HOST: mailpit
+  MAIL_PORT: "1025"
+  MAIL_REQUIRE_TLS: "false"
+  MAIL_URL: ""
+  MAIL_USERNAME: ""
+  MAIL_PASSWORD: ""
+  MAIL_FROM_ADDRESS: aula-verde@example.test
 services:
   app:
     build:
@@ -6,6 +16,7 @@ services:
       target: runtime
     user: "33:33"
     env_file: .docker/local/app-mariadb.env
+    environment: *mailpit-smtp
     volumes:
       - storage:/var/www/html/storage
     networks: [web, database]
@@ -21,6 +32,40 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+  mail-worker:
+    profiles: [mail]
+    build:
+      context: .
+      target: runtime
+    user: "33:33"
+    env_file: .docker/local/app-mariadb.env
+    environment: *mailpit-smtp
+    command: [php, artisan, "queue:work", mail, "--queue=mail", "--sleep=2", "--tries=3", "--backoff=30", "--timeout=30", "--memory=128", "--max-jobs=250", "--max-time=3600"]
+    volumes:
+      - storage:/var/www/html/storage
+    networks: [web, database]
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 40s
+    cpus: 0.50
+    mem_limit: 192m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    environment:
+      MP_MAX_MESSAGES: "100"
+      MP_MAX_AGE: 2h
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+    networks: [web]
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
   nginx:
     build:
       context: .

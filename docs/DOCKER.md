@@ -114,6 +114,44 @@ y verifica también las rutas con hash del manifiesto.
 Las migraciones y los seeders son explícitos. El seeder existente crea
 un usuario de muestra y se ejecuta en la prueba de compatibilidad.
 
+### SMTP local y cola de correo
+
+Compose inicia Mailpit. La aplicación se conecta a `mailpit:1025` dentro de
+Docker. PHP ejecutado en el host puede usar `127.0.0.1:1025`. La bandeja está en
+`http://127.0.0.1:8025`. Ambos puertos se publican solo en loopback. Mailpit
+captura los mensajes localmente y elimina periódicamente los que excedan
+100 mensajes o dos horas de antigüedad.
+
+Cuando la base local ya tenga las tablas `jobs` y `failed_jobs`, inicia el
+worker y encola un mensaje ficticio por la conexión `mail`.
+Compose omite el worker al listar servicios sin perfiles activos. Usa
+`--profile mail` para incluirlo o indica `mail-worker` como destino de `up`.
+
+```powershell
+docker compose --profile mail config --services
+docker compose --profile mail up -d --build --wait mail-worker
+@'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+if (! app()->environment('local') || config('mail.mailers.recuperacion.host') !== 'mailpit') {
+    exit(1);
+}
+
+$message = (new Illuminate\Mail\Mailable)
+    ->mailer('recuperacion')->to('prueba@example.test')->subject('Prueba de cola local')
+    ->html('<p>Mensaje de prueba</p>');
+Illuminate\Support\Facades\Queue::connection('mail')->push(new Illuminate\Mail\SendQueuedMailable($message));
+'@ | docker compose exec -T app php
+docker compose --profile mail logs --tail=30 mail-worker
+```
+
+Confirma en la bandeja de Mailpit que llegó el mensaje para `prueba@example.test`.
+Puedes verificar el soporte de tiempos de espera del worker mediante
+`docker compose --profile mail exec -T mail-worker php --ri pcntl`.
+
 ### Suite de pruebas con SQLite en memoria
 
 ```powershell
@@ -122,6 +160,8 @@ docker compose exec -T -e APP_ENV=testing -e DB_CONNECTION=sqlite -e 'DB_DATABAS
 
 Las variables se fijan antes de arrancar PHP. `tests/TestCase.php` exige
 `testing`, SQLite en memoria, URL vacía y configuración sin caché.
+PHPUnit fuerza caché y sesiones en memoria, correo `array` y cola `sync`
+para que la suite quede aislada de los almacenes y transportes del entorno local.
 
 Sin Docker, con PHP 8.4, Composer 2 y `pdo_sqlite`, usa una sesión de
 PowerShell dedicada y ciérrala al terminar. La clave de prueba se conserva

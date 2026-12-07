@@ -103,6 +103,45 @@ exec /usr/local/sbin/aula-install-certificate /srv/aula-verde reload
 
 Nginx limita el host a un dominio explícito, redirige HTTP a HTTPS excepto el desafío ACME y admite TLS 1.2/1.3. Aplica HSTS de un día inicialmente, `nosniff`, `Referrer-Policy` y protección contra enmarcado. La CSP se limita a `base-uri`, `object-src` y `frame-ancestors` para preservar los recursos actuales. Laravel recibe HTTPS y host canónico por FastCGI, con la IP que ve Nginx. Esta topología no requiere proxies HTTP de confianza. Si se incorpora un balanceador o CDN, limita el ingreso al proxy autorizado, verifica la IP de origen y configura únicamente direcciones y encabezados explícitamente autorizados. Mantén el grupo web y la protección CSRF de Laravel, incluidos los tokens Blade y la validación de origen de Laravel 13. La cookie de sesión debe ser HttpOnly; la cookie auxiliar XSRF se expone a JavaScript por diseño. [Proxies en Laravel](https://laravel.com/docs/13.x/requests#configuring-trusted-proxies) · [CSRF en Laravel](https://laravel.com/docs/13.x/csrf)
 
+## SMTP y worker de correo
+
+Cuando el equipo apruebe un relay SMTP, define en el archivo privado de la
+aplicación el host, puerto, usuario, contraseña y remitente con
+`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` y `MAIL_FROM_ADDRESS`.
+Usa `MAIL_SCHEME=smtp` para STARTTLS o `MAIL_SCHEME=smtps` para TLS implícito,
+según el relay. Compose exige TLS. El transporte de recuperación selecciona
+`recuperacion` explícitamente y usa SMTP directo, sin pasar por el transporte de
+registros. Conserva `MAIL_MAILER=array` para el correo general mientras el equipo
+valida el servicio. Mantén la verificación obligatoria desactivada.
+
+El relay provisional es Brevo. Para STARTTLS usa `MAIL_HOST=smtp-relay.brevo.com`,
+`MAIL_PORT=587`, `MAIL_SCHEME=smtp` y `MAIL_REQUIRE_TLS=true`. El usuario es el
+login SMTP de Brevo y la contraseña es una clave SMTP. Inyéctalos desde la
+configuración privada junto con el remitente de un dominio autenticado.
+[Configuración SMTP de Brevo](https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP)
+
+El plan gratuito incluye 300 envíos diarios compartidos. Al agotarlos, Brevo
+puede retener correo transaccional para reintento, por lo que podría entregarse
+después de la caducidad de un enlace de recuperación. Antes de activar el
+flujo, habrá que validar el presupuesto diario además de los límites por hora.
+[Límites del plan gratuito](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan)
+
+El servicio `mail-worker` usa el mismo release que la aplicación y se activa
+con el perfil `mail` después de validar el SMTP y el esquema existente.
+Ejecuta `dc --profile mail up -d --no-build --wait mail-worker` tras construir
+la imagen de aplicación. Recrea el worker cuando cambies la versión o la
+configuración SMTP. La conexión de cola `mail` publica después del commit y
+reutiliza las tablas de MariaDB. El worker procesa un trabajo a la vez,
+con hasta tres intentos, 30 segundos de espera entre fallos y 30 segundos
+de tiempo máximo por trabajo. El tiempo de espera de red SMTP es de
+10 segundos y la reserva de un trabajo dura 90 segundos.
+
+Revisa el estado del servicio, la profundidad de la cola y los trabajos
+fallidos con acceso restringido a la operación. Los trabajos futuros que
+contengan datos de recuperación deben cifrar sus datos y omitir contenido
+del mensaje y tokens de los registros. La configuración de sesiones por
+archivo sigue vigente en este bloque.
+
 ## Comprobaciones
 
 Antes de exponer tráfico de usuarios:

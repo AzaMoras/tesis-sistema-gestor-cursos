@@ -15,6 +15,7 @@ services:
     environment:
       AULA_PRODUCTION: "1"
       AULA_DOMAIN: ${AULA_DOMAIN:-aula.invalid}
+      MAIL_REQUIRE_TLS: "true"
     volumes:
       - storage:/var/www/html/storage
     networks: [web, database]
@@ -31,6 +32,29 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+  mail-worker:
+    profiles: [mail]
+    image: aula-verde-app:${AULA_RELEASE:-local}
+    user: "33:33"
+    env_file: .docker/production/app-mariadb.env
+    environment:
+      AULA_PRODUCTION: "1"
+      AULA_DOMAIN: ${AULA_DOMAIN:-aula.invalid}
+      MAIL_REQUIRE_TLS: "true"
+    command: [php, artisan, "queue:work", mail, "--queue=mail", "--sleep=2", "--tries=3", "--backoff=30", "--timeout=30", "--memory=128", "--max-jobs=250", "--max-time=3600"]
+    volumes:
+      - storage:/var/www/html/storage
+    networks: [web, database]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 40s
+    cpus: 0.50
+    mem_limit: 192m
+    logging: *production-logging
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
   nginx:
     image: aula-verde-nginx:${AULA_RELEASE:-local}
     build:
