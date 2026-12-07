@@ -87,6 +87,22 @@ class InicioPublicoTest extends TestCase
             ->assertSee('Consultar el proceso');
     }
 
+    public function test_contacto_con_correo_invalido_y_telefono_en_blanco_conserva_la_orientacion(): void
+    {
+        config([
+            'institucional.contacto.correo' => 'javascript:alert(1)',
+            'institucional.contacto.telefono' => '   ',
+        ]);
+
+        $this->get(route('inicio'))->assertOk()
+            ->assertSee('Los canales oficiales de contacto y los horarios de atención institucional están pendientes de confirmación.')
+            ->assertDontSee('javascript:alert(1)')
+            ->assertDontSee('href="mailto:', false)
+            ->assertDontSee('href="tel:', false)
+            ->assertSee('Consultar el catálogo')
+            ->assertSee('Consultar el proceso');
+    }
+
     public function test_selector_de_tema_esta_fuera_del_menu_y_recursos_existen(): void
     {
         $document = new DOMDocument;

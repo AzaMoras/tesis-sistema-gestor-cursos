@@ -2,6 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\CategoriaCurso;
+use App\Models\Curso;
+use App\Models\Institucion;
+use App\Models\User;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -48,6 +52,7 @@ class PrivacidadPublicaTest extends TestCase
                 $respuesta->assertViewIs('publico.privacidad')
                     ->assertSee('El contenido del aviso de privacidad está pendiente de revisión y aprobación institucional.');
                 self::assertSame(1, $xpath->query('//h1')->length);
+                self::assertSame(1, $xpath->query('//main')->length);
                 self::assertSame(1, $xpath->query('//main[@id="contenido-principal"]//h1[normalize-space(.)="Aviso de privacidad"]')->length);
                 self::assertSame(1, $xpath->query('//main//a[@href="'.route('inicio').'" and normalize-space(.)="Volver al inicio"]')->length);
                 self::assertSame(1, $xpath->query('//footer//a[@href="'.route('cursos.index').'"]')->length);
@@ -56,5 +61,79 @@ class PrivacidadPublicaTest extends TestCase
         }
 
         $this->get(route('cursos.index'))->assertOk();
+    }
+
+    public function test_navegacion_compartida_enlaza_al_contacto_y_respeta_el_estado_de_cada_pagina(): void
+    {
+        $institucion = new Institucion;
+        $institucion->forceFill(['nombre' => 'Institución de prueba', 'slug' => 'navegacion', 'estado' => 'activa'])->save();
+        $categoria = new CategoriaCurso;
+        $categoria->forceFill(['institucion_id' => $institucion->id, 'nombre' => 'Categoría de prueba', 'slug' => 'navegacion', 'estado' => 'activa'])->save();
+        $curso = new Curso;
+        $curso->forceFill([
+            'institucion_id' => $institucion->id,
+            'categoria_id' => $categoria->id,
+            'titulo' => 'Curso de prueba',
+            'descripcion' => 'Descripción de prueba',
+            'objetivos' => 'Objetivos de prueba',
+            'estado' => 'publicado',
+        ])->save();
+
+        config(['institucional.privacidad.habilitado' => true]);
+
+        $inicio = route('inicio');
+        $catalogo = route('cursos.index');
+        $privacidad = route('privacidad');
+        $detalle = route('cursos.show', $curso);
+        $paginas = [
+            $catalogo => $catalogo,
+            $detalle => null,
+            route('register') => null,
+            route('login') => null,
+            $privacidad => $privacidad,
+        ];
+
+        foreach ($paginas as $url => $actual) {
+            $respuesta = $this->get($url)->assertOk();
+            if ($url === $catalogo) {
+                $respuesta->assertSee('href="'.$detalle.'"', false);
+            }
+            $documento = new DOMDocument;
+            @$documento->loadHTML('<?xml encoding="UTF-8">'.$respuesta->getContent());
+            $xpath = new DOMXPath($documento);
+
+            foreach (['//nav/div[@class="desktop-links"]', '//nav/details/div[@class="mobile-links"]', '//footer'] as $ubicacion) {
+                $enlaces = $ubicacion.'//a';
+                foreach ([$inicio.'#contacto', $catalogo, $privacidad] as $destino) {
+                    self::assertSame(1, $xpath->query($enlaces.'[@href="'.$destino.'"]')->length, $url.' '.$ubicacion.' '.$destino);
+                }
+                $marcados = $xpath->query($enlaces.'[@aria-current]');
+                self::assertSame($actual === null ? 0 : 1, $marcados->length, $url.' '.$ubicacion);
+                if ($actual !== null) {
+                    self::assertSame($actual, $marcados->item(0)->getAttribute('href'));
+                    self::assertSame('page', $marcados->item(0)->getAttribute('aria-current'));
+                }
+            }
+        }
+    }
+
+    public function test_sesion_autenticada_no_elude_la_disponibilidad_del_aviso(): void
+    {
+        $this->actingAs(User::factory()->create(['estado_cuenta' => 'activa']));
+        $aviso = route('privacidad');
+        $borrador = 'pendiente de revisión y aprobación institucional';
+
+        $this->get($aviso)->assertNotFound()->assertDontSee($borrador);
+        $this->get(route('inicio'))->assertOk()->assertDontSee('href="'.$aviso.'"', false);
+
+        config(['institucional.privacidad.habilitado' => true]);
+        $this->get($aviso)->assertOk()->assertViewIs('publico.privacidad')->assertSee($borrador);
+
+        config(['institucional.privacidad.habilitado' => false]);
+        $this->get($aviso)->assertNotFound()->assertDontSee($borrador);
+        $this->get(route('inicio'))->assertOk()
+            ->assertDontSee('href="'.$aviso.'"', false)
+            ->assertSee('href="'.route('inicio').'#contacto"', false)
+            ->assertSee('href="'.route('cursos.index').'"', false);
     }
 }
