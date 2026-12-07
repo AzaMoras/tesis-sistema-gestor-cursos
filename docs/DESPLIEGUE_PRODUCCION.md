@@ -146,8 +146,11 @@ Aplica y verifica la migración de cuotas y disparadores antes de habilitar
 `PASSWORD_RECOVERY_ENABLED=true` en la aplicación y el worker. La cuenta que
 ejecuta las migraciones necesita permiso `TRIGGER` en el esquema. Confirma
 `APP_URL` como el origen HTTPS público y desactiva la reescritura de enlaces
-de recuperación por seguimiento en el proveedor. Valida una entrega con un
-buzón autorizado antes de exponer el flujo.
+de recuperación por seguimiento en el proveedor. En Brevo desactiva el
+seguimiento de clics y aperturas para estos correos transaccionales. Comprueba
+en un buzón autorizado que el enlace recibido apunta directamente al dominio de
+Aula Verde, conserva el fragmento y carece de una redirección de seguimiento.
+[Documentación de Brevo sobre redirecciones de seguimiento](https://help.brevo.com/hc/en-us/articles/209421325-Why-is-the-URL-of-my-links-different-from-what-I-have-chosen)
 
 Compose usa la misma conexión MariaDB para sesiones y cuentas. Los usuarios
 con sesiones previas por archivo tendrán que iniciar sesión de nuevo al
@@ -164,6 +167,7 @@ contraseña se eliminan las sesiones de esa cuenta y se rota `remember_token`.
 | Vigencia del token | `PASSWORD_RECOVERY_EXPIRE_MINUTES` | 30 min |
 | Entregas en 5 min | `PASSWORD_RECOVERY_DELIVERIES_PER_FIVE_MINUTES` | 10 |
 | Entregas en 1 h | `PASSWORD_RECOVERY_DELIVERIES_PER_HOUR` | 100 |
+| Entregas en 6 h | `PASSWORD_RECOVERY_DELIVERIES_PER_SIX_HOURS` | 50 |
 | Entregas en 24 h | `PASSWORD_RECOVERY_DELIVERIES_PER_DAY` | 200 |
 | Trabajos admitidos en la cola `mail` | `PASSWORD_RECOVERY_QUEUE_CAPACITY` | 100 |
 | Antigüedad máxima de una solicitud o entrega en cola | `PASSWORD_RECOVERY_QUEUE_MAX_AGE` | 300 s |
@@ -174,6 +178,52 @@ la espera de reintento cubre al menos el intervalo por correo. Una cola detenida
 conserva sus filas hasta que el worker vuelve a consumirlas. Los trabajos
 caducados se descartan al procesarlos. Puedes depurar hashes caducados con
 `php artisan auth:clear-resets users`.
+
+El techo móvil de 50 intentos en seis horas reduce el agotamiento anticipado
+del presupuesto diario. El cupo sin usar no se acumula. Los techos de cinco
+minutos, una hora y 24 horas y las cuotas por IP y correo se configuran por
+separado. Cada reintento reserva cupo de forma atómica en todas las ventanas
+aplicables. La denegación temporal conserva la respuesta pública y el estado
+de la cuenta. El tráfico distribuido aún puede saturar una ventana y un pico
+legítimo puede tener que esperar a que expiren los intentos anteriores.
+
+Para monitorear el consumo, usar contadores agregados de intentos admitidos y
+rechazados por ventana global, porcentaje del presupuesto diario, profundidad
+y antigüedad de la cola y fallos SMTP. Alertar sobre consumo adelantado,
+retrasos y ausencia de ejecuciones del scheduler. No exportar correos, IP,
+claves HMAC, códigos, enlaces ni contenido de trabajos. Como protección
+futura, evaluar CAPTCHA adaptativo cuando aumente el tráfico anómalo, con una
+alternativa accesible. Su uso y cualquier proveedor quedan por decidir.
+
+### Mantenimiento programado de recuperación
+
+Instala una sola entrada de cron del host para ejecutar cada minuto
+`docker compose exec -T app php artisan schedule:run`. Usa el mismo directorio,
+archivo de interpolación y `compose.prod.yaml` de la instalación. Usa rutas
+absolutas para el binario y la configuración en el crontab. A continuación,
+un ejemplo para una instalación en `/srv/aula-verde` con un archivo de
+interpolación `.docker/production/release.env`. Ajusta las rutas a la instalación.
+
+```cron
+* * * * * cd /srv/aula-verde && /usr/bin/docker compose --env-file .docker/production/release.env -f compose.prod.yaml exec -T app php artisan schedule:run
+```
+
+El usuario del cron necesita acceso a Docker. Verifica el horario con
+`php artisan schedule:list` desde el contenedor. No ejecutes simultáneamente
+`schedule:work` y el cron en esa instalación.
+
+Cada 15 minutos, `recuperacion:limpiar` usa un bloqueo en el almacén
+`database`. Producción puede seguir usando `CACHE_STORE=file` como almacén
+general. Para compartir el bloqueo, las réplicas y el cron deben usar la misma
+base, la misma tabla de bloqueos (`cache_locks` por defecto) y el mismo `CACHE_PREFIX`. Si configuras
+`DB_CACHE_LOCK_CONNECTION`, asegúrate de que sea común a todos.
+La tarea elimina tokens vencidos del broker `users`, borra hasta 500 cuotas caducadas
+y retira trabajos de recuperación que ya vencieron y siguen sin reservar.
+Los trabajos reservados y los trabajos antiguos sin metadato de caducidad
+quedan a cargo del worker al reanudarse. La limpieza de fallidos aplica
+solo a los dos tipos de trabajo de recuperación en la conexión y cola `mail`.
+`PASSWORD_RECOVERY_FAILED_RETENTION_DAYS` define la retención, de siete días
+por defecto. Los registros de otros módulos se conservan.
 
 Los disparadores invalidan tokens al cambiar correo, estado de cuenta o baja
 lógica, incluso con escrituras masivas, y al eliminar definitivamente la

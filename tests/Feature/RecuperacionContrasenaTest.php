@@ -5,14 +5,17 @@ namespace Tests\Feature;
 use App\Jobs\EnviarRecuperacion;
 use App\Models\User;
 use App\Services\RecuperacionContrasena;
+use App\Services\Soporte\CuotasRecuperacion;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\ServiceTestCase;
@@ -259,7 +262,26 @@ final class RecuperacionContrasenaTest extends ServiceTestCase
 
     public static function presupuestos(): array
     {
-        return [['entregas_cinco_minutos'], ['entregas_hora'], ['entregas_dia']];
+        return [['entregas_cinco_minutos'], ['entregas_hora'], ['entregas_seis_horas'], ['entregas_dia']];
+    }
+
+    public function test_el_cupo_movil_se_libera_al_cumplir_seis_horas_sin_reiniciar_el_presupuesto_diario(): void
+    {
+        $cuotas = app(CuotasRecuperacion::class);
+        $limites = [
+            'entrega-seis-horas' => [config('recuperacion.entregas_seis_horas'), 21600],
+            'entrega-dia' => [51, 86400],
+        ];
+
+        for ($i = 0; $i < 50; $i++) {
+            $this->assertTrue($cuotas->reservar($limites));
+        }
+        $this->assertFalse($cuotas->reservar($limites));
+        $this->travel(21599)->seconds();
+        $this->assertFalse($cuotas->reservar($limites));
+        $this->travel(1)->seconds();
+        $this->assertTrue($cuotas->reservar($limites));
+        $this->assertFalse($cuotas->reservar($limites));
     }
 
     #[DataProvider('presupuestos')]
@@ -283,6 +305,80 @@ final class RecuperacionContrasenaTest extends ServiceTestCase
         }
 
         $job->handle(app(RecuperacionContrasena::class));
+    }
+
+    public function test_la_ip_directa_prevalece_y_solicitar_no_consulta_cuentas(): void
+    {
+        $consultoUsuarios = false;
+        DB::listen(function ($consulta) use (&$consultoUsuarios): void {
+            $consultoUsuarios = $consultoUsuarios || preg_match('/\busers\b/i', $consulta->sql) === 1;
+        });
+
+        for ($i = 1; $i <= 6; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.20'])
+                ->post('/olvide-mi-contrasena', ['email' => "prueba-{$i}@example.test"], [
+                    'X-Forwarded-For' => "198.51.100.{$i}",
+                    'Forwarded' => "for=198.51.100.{$i}",
+                ])->assertStatus($i <= 5 ? 303 : 429);
+        }
+
+        $this->assertFalse($consultoUsuarios);
+        $this->assertDatabaseCount('jobs', 5);
+    }
+
+    public function test_el_worker_revalida_la_cuenta_despues_de_reservar_el_presupuesto(): void
+    {
+        $codigo = $this->codigo($this->admin);
+        $token = json_decode(Crypt::decryptString($codigo), true)['token'];
+        $cambioAplicado = false;
+        DB::listen(function ($consulta) use (&$cambioAplicado): void {
+            if (! $cambioAplicado && str_starts_with($consulta->sql, 'update "cuotas_recuperacion"')) {
+                $cambioAplicado = true;
+                DB::table('users')->where('id', $this->admin->id)->update(['estado_cuenta' => 'suspendida']);
+            }
+        });
+
+        (new EnviarRecuperacion($this->admin->id, $this->admin->email, $token, $codigo, now()->addMinutes(5)->timestamp))
+            ->handle(app(RecuperacionContrasena::class));
+
+        $this->assertTrue($cambioAplicado);
+        $this->assertCount(0, $this->bandeja()->messages());
+        $this->assertDatabaseCount('password_reset_tokens', 0);
+    }
+
+    public function test_el_registro_del_trabajo_fallido_no_contiene_datos_sensibles(): void
+    {
+        $codigo = $this->codigo($this->admin);
+        $token = json_decode(Crypt::decryptString($codigo), true)['token'];
+        $job = new EnviarRecuperacion($this->admin->id, $this->admin->email, $token, $codigo, now()->addMinutes(5)->timestamp);
+        $job->tries = 1;
+        Mail::shouldReceive('mailer')->with('recuperacion')->once()
+            ->andThrow(new RuntimeException('detalle-smtp-sintetico'));
+        Queue::connection('mail')->push($job);
+
+        $this->assertSame(0, Artisan::call('queue:work', ['connection' => 'mail', '--queue' => 'mail', '--once' => true]));
+
+        $fallo = DB::table('failed_jobs')->sole();
+        $this->assertStringContainsString('Falló el envío SMTP de recuperación.', $fallo->exception);
+        foreach ([$codigo, $token, $this->admin->email, 'detalle-smtp-sintetico'] as $dato) {
+            $this->assertFalse(str_contains($fallo->payload.$fallo->exception, $dato));
+        }
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
+    public function test_el_proveedor_web_rechaza_el_recordatorio_anterior_al_restablecimiento(): void
+    {
+        $recordatorio = 'recordatorio-sintetico-para-la-prueba';
+        $this->admin->setRememberToken($recordatorio);
+        $this->admin->save();
+        $proveedor = Auth::guard('web')->getProvider();
+        $this->assertSame($this->admin->id, $proveedor->retrieveByToken($this->admin->id, $recordatorio)?->id);
+
+        $codigo = $this->codigo($this->admin);
+        $this->post('/restablecer-contrasena', $this->datos($this->admin->email, $codigo))->assertRedirect('/login');
+
+        $this->assertNull($proveedor->retrieveByToken($this->admin->id, $recordatorio));
+        $this->assertGuest('web');
     }
 
     private function trabajar(): void

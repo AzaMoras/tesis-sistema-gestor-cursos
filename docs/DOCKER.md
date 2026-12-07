@@ -171,7 +171,17 @@ fragmento del enlace hasta que se confirma el formulario. Si el navegador no
 completa el código, copia el que aparece en el correo. Si hay un error al
 validar el formulario, vuelve a abrir el enlace o pega el código otra vez.
 
+### Scheduler de recuperación
+
+El mantenimiento de recuperación se ejecuta cada 15 minutos si hay un
+scheduler activo. En Docker local puedes mantenerlo en primer plano con
+`docker compose exec -T app php artisan schedule:work`. Usa
+`docker compose exec -T app php artisan schedule:list` para ver el horario.
+Después de migrar la base local, puedes comprobar la tarea directamente con
+`docker compose exec -T app php artisan recuperacion:limpiar`.
+
 ### Suite de pruebas con SQLite en memoria
+
 
 ```powershell
 docker compose exec -T -e APP_ENV=testing -e DB_CONNECTION=sqlite -e 'DB_DATABASE=:memory:' -e 'DB_URL=' app php vendor/bin/phpunit --display-warnings --do-not-cache-result

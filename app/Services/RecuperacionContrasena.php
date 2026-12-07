@@ -104,8 +104,17 @@ final class RecuperacionContrasena
             'entrega-correo:'.mb_strtolower($correo) => [1, config('auth.passwords.users.throttle')],
             'entrega-cinco-minutos' => [config('recuperacion.entregas_cinco_minutos'), 300],
             'entrega-hora' => [config('recuperacion.entregas_hora'), 3600],
+            'entrega-seis-horas' => [config('recuperacion.entregas_seis_horas'), 21600],
             'entrega-dia' => [config('recuperacion.entregas_dia'), 86400],
         ])) {
+            return;
+        }
+
+        // La reserva puede esperar a otros workers mientras cambia la cuenta.
+        $usuario = $usuario->fresh();
+        if ($caduca <= now()->timestamp || $usuario === null || $usuario->estado_cuenta !== 'activa'
+            || $usuario->trashed() || $usuario->email !== $correo
+            || ! Password::broker('users')->tokenExists($usuario, $token)) {
             return;
         }
 

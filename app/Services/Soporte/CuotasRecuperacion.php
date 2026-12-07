@@ -10,7 +10,9 @@ final class CuotasRecuperacion
     /** @param  array<string, array{int, int}>  $limites  Máximo y duración en segundos por clave. */
     public function reservar(array $limites): bool
     {
-        $this->limpiarVencidas();
+        if (random_int(1, 20) === 1) {
+            $this->limpiarVencidas(100);
+        }
         ksort($limites);
 
         return DB::transaction(function () use ($limites): bool {
@@ -84,17 +86,12 @@ final class CuotasRecuperacion
         ]);
     }
 
-    private function limpiarVencidas(): void
+    public function limpiarVencidas(int $limite = 500): int
     {
-        if (random_int(1, 20) !== 1) {
-            return;
-        }
-
         $ahora = now()->timestamp;
         $vencidas = DB::table('cuotas_recuperacion')->where('vence', '<=', $ahora);
-        $claves = (clone $vencidas)->orderBy('vence')->limit(100)->pluck('clave');
-        if ($claves->isNotEmpty()) {
-            $vencidas->whereIn('clave', $claves)->delete();
-        }
+        $claves = (clone $vencidas)->orderBy('vence')->limit($limite)->pluck('clave');
+
+        return $claves->isEmpty() ? 0 : $vencidas->whereIn('clave', $claves)->delete();
     }
 }
