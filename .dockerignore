@@ -12,6 +12,7 @@ auth.json
 !.env.docker.example
 !.env.production.example
 .docker
+docs/INFORME*.md
 Microsoft
 .phpunit.result.cache
 .phpunit.cache

@@ -171,6 +171,97 @@ fragmento del enlace hasta que se confirma el formulario. Si el navegador no
 completa el código, copia el que aparece en el correo. Si hay un error al
 validar el formulario, vuelve a abrir el enlace o pega el código otra vez.
 
+### Ensayo aislado de recuperación con Mailpit o Brevo
+
+Ejecuta estos comandos en PowerShell desde la raíz del repositorio. Usa el
+proyecto separado `aula38-recuperacion-prueba`, un volumen SQLite nuevo y puertos
+en loopback. Mantén la misma terminal para conservar la clave desechable durante
+el ensayo. Antes de empezar, confirma que el nombre del proyecto está libre con
+`docker compose ls --all`. El ensayo usa las migraciones del proyecto sin seeders.
+
+```powershell
+$aula38Bytes = New-Object byte[] 32
+$aula38Rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$aula38Rng.GetBytes($aula38Bytes)
+$aula38Rng.Dispose()
+$env:AULA38_TEST_KEY = 'base64:' + [Convert]::ToBase64String($aula38Bytes)
+docker compose -f compose.recuperacion-prueba.yaml up --build -d app nginx
+docker compose -f compose.recuperacion-prueba.yaml exec app php scripts/probar-recuperacion-smtp.php cuenta
+```
+
+En `cuenta`, introduce únicamente el buzón autorizado para Brevo o
+`prueba@example.test` para Mailpit. Se crea una cuenta activa sin roles y con una
+contraseña aleatoria que solo se sustituye por recuperación. Para repetir el
+ensayo con otro buzón, cierra la pila desechable y vuelve a inicializarla.
+
+Abre `http://127.0.0.1:8388/olvide-mi-contrasena` y envía una solicitud para esa
+cuenta. Completa una de las siguientes opciones.
+
+- **Mailpit.** Inicia el capturador con
+  `docker compose -f compose.recuperacion-prueba.yaml up -d mailpit`. Ejecuta
+  `docker compose -f compose.recuperacion-prueba.yaml run --rm --no-deps worker`.
+  Lee la bandeja en `http://127.0.0.1:8389`. El SMTP 1025 está disponible dentro
+  de la red de Compose y la bandeja conserva hasta diez mensajes por dos horas.
+- **Brevo.** Aplica las condiciones de seguimiento y retención del
+  [despliegue de producción](DESPLIEGUE_PRODUCCION.md#activación-de-la-recuperación).
+  Ejecuta manualmente
+  `docker compose -f compose.recuperacion-prueba.yaml run --rm --no-deps worker-brevo`
+  y confirma el buzón, el remitente validado, el login SMTP y la clave cuando
+  se te soliciten. Los dos últimos se leen con el eco desactivado en una terminal
+  interactiva normal, sin transcripción ni grabación de entradas. Se usan solo
+  en memoria del worker. El comando prescinde de los archivos locales de
+  credenciales. El worker verifica que el único destinatario SMTP sea el buzón
+  de la cuenta de prueba y procesa hasta dos trabajos. El mensaje de éxito
+  confirma aceptación SMTP. Comprueba la entrega en el buzón autorizado.
+
+Inspecciona el cuerpo MIME **recibido** con la carga de contenido remoto
+deshabilitada y sin abrir enlaces de terceros. Tras decodificar el cuerpo con el
+cliente de correo, confirma que conserve el texto plano y una sola URL con el
+origen exacto `http://127.0.0.1:8388`, la ruta `/restablecer-contrasena`, sin query
+y con un fragmento tras `#` idéntico al código de la línea separada del mensaje
+tras la decodificación URL. Si el cliente convierte el texto en enlace, comprueba
+también el destino efectivo. Rechaza redirecciones desde otro dominio, parámetros
+de seguimiento, partes HTML añadidas o píxeles remotos. Si el cliente elimina el
+enlace de loopback, inspecciona el MIME y abre directamente la URL original desde
+la misma máquina.
+
+Abre la URL validada. Comprueba que se complete el campo de código, que el
+fragmento desaparezca de la barra y que puedas guardar una nueva contraseña e
+iniciar sesión. En una ventana privada, comprueba que volver a abrir el enlace no
+permita guardar por segunda vez. Para el acta registra solo los resultados de
+estas comprobaciones, sin pegar el MIME, direcciones, enlaces ni códigos.
+
+```powershell
+docker compose -f compose.recuperacion-prueba.yaml exec app php scripts/probar-recuperacion-smtp.php estado
+```
+
+El resultado final esperado es un usuario, cero trabajos pendientes, cero
+fallidos y cero tokens. Ante un fallo SMTP, conserva únicamente el resultado
+agregado para diagnóstico. Al terminar retira el proyecto y su volumen exclusivo.
+
+```powershell
+docker compose -f compose.recuperacion-prueba.yaml --profile '*' down --volumes
+Remove-Item Env:AULA38_TEST_KEY
+```
+
+#### Evidencia de cierre de la Issue #38
+
+El 9 de diciembre de 2026, el equipo confirmó manualmente la recepción de un
+correo de recuperación por Brevo en el buzón autorizado, el restablecimiento
+de la contraseña, el inicio de sesión con la nueva contraseña y la eliminación
+del token utilizado. También confirmó en el navegador que el login muestra el
+enlace «¿Olvidaste tu contraseña?».
+
+La consulta de solo lectura a la SQLite aislada corroboró el estado final de
+un usuario, cero trabajos pendientes, cero fallidos y cero tokens. Queda
+pendiente verificar el MIME recibido, el destino efectivo del enlace y la
+ausencia de rastreo con la configuración definitiva de Brevo antes de habilitar
+la recuperación en producción.
+
+Queda pendiente incorporar a la memoria LaTeX el uso de Mailpit como
+capturador local y de Brevo como relay SMTP del ensayo, junto con las evidencias
+y los límites de la validación.
+
 ### Scheduler de recuperación
 
 El mantenimiento de recuperación se ejecuta cada 15 minutos si hay un

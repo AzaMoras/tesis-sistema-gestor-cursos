@@ -130,11 +130,14 @@ El servicio `mail-worker` usa el mismo release que la aplicación y se activa
 con el perfil `mail` después de validar el SMTP y el esquema existente.
 Ejecuta `dc --profile mail up -d --no-build --wait mail-worker` tras construir
 la imagen de aplicación. Recrea el worker cuando cambies la versión o la
-configuración SMTP. La conexión de cola `mail` publica después del commit y
-reutiliza las tablas de MariaDB. El worker procesa un trabajo a la vez,
-con hasta tres intentos, 30 segundos de espera entre fallos y 30 segundos
-de tiempo máximo por trabajo. El tiempo de espera de red SMTP es de
-10 segundos y la reserva de un trabajo dura 90 segundos.
+configuración SMTP. La cola `mail` usa las tablas de MariaDB. Los trabajos de
+recuperación se registran dentro de la transacción que aplica sus controles y
+quedan disponibles al confirmarse. El worker procesa un trabajo a la vez, con
+hasta tres intentos y 30 segundos de tiempo máximo por trabajo. El trabajo de
+entrega espera el mayor valor entre 30 segundos y
+`PASSWORD_RECOVERY_SEND_INTERVAL` (60 segundos por defecto) antes de reintentar.
+El tiempo de espera de red SMTP es de 10 segundos y la reserva de un trabajo
+dura 90 segundos.
 
 Revisa el estado del servicio, la profundidad de la cola y los trabajos
 fallidos con acceso restringido a la operación. Los trabajos de recuperación
@@ -151,6 +154,30 @@ seguimiento de clics y aperturas para estos correos transaccionales. Comprueba
 en un buzón autorizado que el enlace recibido apunta directamente al dominio de
 Aula Verde, conserva el fragmento y carece de una redirección de seguimiento.
 [Documentación de Brevo sobre redirecciones de seguimiento](https://help.brevo.com/hc/en-us/articles/209421325-Why-is-the-URL-of-my-links-different-from-what-I-have-chosen)
+
+La anonimización de Brevo conserva la medición de aperturas y clics. Confirma
+que el seguimiento esté desactivado para los mensajes transaccionales de
+recuperación. Si la cuenta solo ofrece anonimización, consulta a soporte y deja
+la recuperación con Brevo sin activar para usuarios reales hasta comprobar el
+mensaje recibido, con el fragmento intacto y sin reescrituras ni píxeles.
+[Seguimiento anónimo](https://help.brevo.com/hc/en-us/articles/11643306229906-Can-I-anonymize-the-tracking-of-opens-and-clicks-for-my-emails)
+
+En las reglas de retención de correo transaccional, selecciona **Never store
+previews** y la retención mínima disponible para los eventos. Brevo documenta
+un mínimo de un mes para eventos y aplica el cambio de previsualización a
+mensajes nuevos. La retención local de siete días abarca los trabajos fallidos
+de recuperación de Aula Verde. En el ensayo, elimina el correo del buzón
+autorizado y retira cualquier registro de prueba conservado en Brevo según sus
+opciones de eliminación manual.
+[Retención de Brevo](https://help.brevo.com/hc/en-us/articles/4415743225746-Configure-a-custom-retention-period-for-your-transactional-logs-and-email-previews)
+
+Antes de sustituir la cuenta temporal, prepara un remitente del proyecto en la
+cuenta definitiva y emite una clave SMTP separada. Configura seguimiento y
+retención, repite el [ensayo de buzón autorizado](DOCKER.md#ensayo-aislado-de-recuperación-con-mailpit-o-brevo)
+y actualiza los secretos de despliegue. Recrea los procesos que leen esos
+secretos, incluido el worker de correo. Tras confirmar el cambio, revoca la clave
+temporal y retira su copia local cuando ya no sea necesaria. Mantén Mailpit para
+ensayos locales y el transporte de pruebas automatizadas aislado de ambos relays.
 
 Compose usa la misma conexión MariaDB para sesiones y cuentas. Los usuarios
 con sesiones previas por archivo tendrán que iniciar sesión de nuevo al
