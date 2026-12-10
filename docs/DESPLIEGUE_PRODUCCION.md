@@ -39,7 +39,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -w /workspace \
   php:8.4-cli-bookworm php scripts/docker-init.php --production
 ```
 
-3. Mantén `.docker/production` en modo 0700 y los dos archivos `*-mariadb.env` en 0600. Edita `app-mariadb.env` con un editor privado. Define `APP_ENV=production`, `APP_DEBUG=false` y `APP_URL=https://<dominio>` sin barra final. Conserva la `APP_KEY` de 32 bytes generada por el inicializador y las credenciales de BD coordinadas por 08A. Configura `SESSION_SECURE_COOKIE=true`, `SESSION_HTTP_ONLY=true`, `SESSION_SAME_SITE=lax`, `SESSION_DRIVER=file` y deja `SESSION_DOMAIN` sin definir para usar una cookie del host. Usa `LOG_CHANNEL=stderr`, `LOG_LEVEL=warning`, `MAIL_MAILER=array` y `EMAIL_VERIFICATION_ENABLED=false` mientras falte SMTP. Si migras mediante `--from-postgres`, agrega explícitamente estos ajustes al archivo generado.
+3. Mantén `.docker/production` en modo 0700 y los dos archivos `*-mariadb.env` en 0600. Edita `app-mariadb.env` con un editor privado. Define `APP_ENV=production`, `APP_DEBUG=false` y `APP_URL=https://<dominio>` sin barra final. Conserva la `APP_KEY` de 32 bytes generada por el inicializador y las credenciales de BD coordinadas por 08A. Configura `SESSION_SECURE_COOKIE=true`, `SESSION_HTTP_ONLY=true`, `SESSION_SAME_SITE=lax`, `SESSION_DRIVER=database` y deja `SESSION_DOMAIN` sin definir para usar una cookie del host. Usa `LOG_CHANNEL=stderr`, `LOG_LEVEL=warning`, `MAIL_MAILER=array`, `PASSWORD_RECOVERY_ENABLED=false` y `EMAIL_VERIFICATION_ENABLED=false` mientras falte SMTP. Si migras mediante `--from-postgres`, agrega explícitamente estos ajustes al archivo generado.
 4. Guarda una copia cifrada de la clave y los archivos privados, con acceso auditado. Las variables del contenedor son accesibles para operadores de Docker, así que restringe ese acceso. Usa `compose config --quiet` para revisar el modelo sin volcar variables resueltas. Cambiar contraseñas en un archivo no rota las cuentas de un volumen MariaDB inicializado. Coordina la rotación en MariaDB y en ambos archivos y comprueba las conexiones tras recrear el servicio afectado. Conserva `APP_KEY` entre actualizaciones y restauraciones. Cualquier rotación de esa clave requiere un plan para descifrar los datos previos y gestionar sesiones y enlaces firmados.
 5. Elige un dominio ASCII en minúsculas y una etiqueta única por versión. Crea los archivos auxiliares y define el comando Compose para esta sesión de shell. Sustituye los valores de ejemplo antes de ejecutarlo.
 
@@ -102,6 +102,160 @@ exec /usr/local/sbin/aula-install-certificate /srv/aula-verde reload
 ```
 
 Nginx limita el host a un dominio explícito, redirige HTTP a HTTPS excepto el desafío ACME y admite TLS 1.2/1.3. Aplica HSTS de un día inicialmente, `nosniff`, `Referrer-Policy` y protección contra enmarcado. La CSP se limita a `base-uri`, `object-src` y `frame-ancestors` para preservar los recursos actuales. Laravel recibe HTTPS y host canónico por FastCGI, con la IP que ve Nginx. Esta topología no requiere proxies HTTP de confianza. Si se incorpora un balanceador o CDN, limita el ingreso al proxy autorizado, verifica la IP de origen y configura únicamente direcciones y encabezados explícitamente autorizados. Mantén el grupo web y la protección CSRF de Laravel, incluidos los tokens Blade y la validación de origen de Laravel 13. La cookie de sesión debe ser HttpOnly; la cookie auxiliar XSRF se expone a JavaScript por diseño. [Proxies en Laravel](https://laravel.com/docs/13.x/requests#configuring-trusted-proxies) · [CSRF en Laravel](https://laravel.com/docs/13.x/csrf)
+
+## SMTP y worker de correo
+
+Cuando el equipo apruebe un relay SMTP, define en el archivo privado de la
+aplicación el host, puerto, usuario, contraseña y remitente con
+`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` y `MAIL_FROM_ADDRESS`.
+Usa `MAIL_SCHEME=smtp` para STARTTLS o `MAIL_SCHEME=smtps` para TLS implícito,
+según el relay. Compose exige TLS. El transporte de recuperación selecciona
+`recuperacion` explícitamente y usa SMTP directo, sin pasar por el transporte de
+registros. Conserva `MAIL_MAILER=array` para el correo general mientras el equipo
+valida el servicio. Mantén la verificación obligatoria desactivada.
+
+El relay provisional es Brevo. Para STARTTLS usa `MAIL_HOST=smtp-relay.brevo.com`,
+`MAIL_PORT=587`, `MAIL_SCHEME=smtp` y `MAIL_REQUIRE_TLS=true`. El usuario es el
+login SMTP de Brevo y la contraseña es una clave SMTP. Inyéctalos desde la
+configuración privada junto con el remitente de un dominio autenticado.
+[Configuración SMTP de Brevo](https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP)
+
+El plan gratuito incluye 300 envíos diarios compartidos. Al agotarlos, Brevo
+puede retener correo transaccional para reintento, por lo que podría entregarse
+después de la caducidad de un enlace de recuperación. Antes de activar el
+flujo, habrá que validar el presupuesto diario además de los límites por hora.
+[Límites del plan gratuito](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan)
+
+El servicio `mail-worker` usa el mismo release que la aplicación y se activa
+con el perfil `mail` después de validar el SMTP y el esquema existente.
+Ejecuta `dc --profile mail up -d --no-build --wait mail-worker` tras construir
+la imagen de aplicación. Recrea el worker cuando cambies la versión o la
+configuración SMTP. La cola `mail` usa las tablas de MariaDB. Los trabajos de
+recuperación se registran dentro de la transacción que aplica sus controles y
+quedan disponibles al confirmarse. El worker procesa un trabajo a la vez, con
+hasta tres intentos y 30 segundos de tiempo máximo por trabajo. El trabajo de
+entrega espera el mayor valor entre 30 segundos y
+`PASSWORD_RECOVERY_SEND_INTERVAL` (60 segundos por defecto) antes de reintentar.
+El tiempo de espera de red SMTP es de 10 segundos y la reserva de un trabajo
+dura 90 segundos.
+
+Revisa el estado del servicio, la profundidad de la cola y los trabajos
+fallidos con acceso restringido a la operación. Los trabajos de recuperación
+se cifran y sus fallos de entrega se registran con un mensaje genérico.
+
+### Activación de la recuperación
+
+Aplica y verifica la migración de cuotas y disparadores antes de habilitar
+`PASSWORD_RECOVERY_ENABLED=true` en la aplicación y el worker. La cuenta que
+ejecuta las migraciones necesita permiso `TRIGGER` en el esquema. Confirma
+`APP_URL` como el origen HTTPS público y desactiva la reescritura de enlaces
+de recuperación por seguimiento en el proveedor. En Brevo desactiva el
+seguimiento de clics y aperturas para estos correos transaccionales. Comprueba
+en un buzón autorizado que el enlace recibido apunta directamente al dominio de
+Aula Verde, conserva el fragmento y carece de una redirección de seguimiento.
+[Documentación de Brevo sobre redirecciones de seguimiento](https://help.brevo.com/hc/en-us/articles/209421325-Why-is-the-URL-of-my-links-different-from-what-I-have-chosen)
+
+La anonimización de Brevo conserva la medición de aperturas y clics. Confirma
+que el seguimiento esté desactivado para los mensajes transaccionales de
+recuperación. Si la cuenta solo ofrece anonimización, consulta a soporte y deja
+la recuperación con Brevo sin activar para usuarios reales hasta comprobar el
+mensaje recibido, con el fragmento intacto y sin reescrituras ni píxeles.
+[Seguimiento anónimo](https://help.brevo.com/hc/en-us/articles/11643306229906-Can-I-anonymize-the-tracking-of-opens-and-clicks-for-my-emails)
+
+En las reglas de retención de correo transaccional, selecciona **Never store
+previews** y la retención mínima disponible para los eventos. Brevo documenta
+un mínimo de un mes para eventos y aplica el cambio de previsualización a
+mensajes nuevos. La retención local de siete días abarca los trabajos fallidos
+de recuperación de Aula Verde. En el ensayo, elimina el correo del buzón
+autorizado y retira cualquier registro de prueba conservado en Brevo según sus
+opciones de eliminación manual.
+[Retención de Brevo](https://help.brevo.com/hc/en-us/articles/4415743225746-Configure-a-custom-retention-period-for-your-transactional-logs-and-email-previews)
+
+Antes de sustituir la cuenta temporal, prepara un remitente del proyecto en la
+cuenta definitiva y emite una clave SMTP separada. Configura seguimiento y
+retención, repite el [ensayo de buzón autorizado](DOCKER.md#ensayo-aislado-de-recuperación-con-mailpit-o-brevo)
+y actualiza los secretos de despliegue. Recrea los procesos que leen esos
+secretos, incluido el worker de correo. Tras confirmar el cambio, revoca la clave
+temporal y retira su copia local cuando ya no sea necesaria. Mantén Mailpit para
+ensayos locales y el transporte de pruebas automatizadas aislado de ambos relays.
+
+Compose usa la misma conexión MariaDB para sesiones y cuentas. Los usuarios
+con sesiones previas por archivo tendrán que iniciar sesión de nuevo al
+recrear la aplicación. Los archivos de sesión se conservan. Tras un cambio de
+contraseña se eliminan las sesiones de esa cuenta y se rota `remember_token`.
+
+| Límite | Variable | Predeterminado |
+| --- | --- | --- |
+| Solicitudes por IP en 60 s | `PASSWORD_RECOVERY_REQUESTS_PER_MINUTE` | 5 |
+| Solicitudes por correo en 1 h | `PASSWORD_RECOVERY_REQUESTS_PER_EMAIL_HOUR` | 3 |
+| Intervalo por correo entre emisiones y entre intentos de entrega | `PASSWORD_RECOVERY_SEND_INTERVAL` | 60 s |
+| Intentos de restablecimiento por IP en 60 s | `PASSWORD_RECOVERY_RESETS_PER_MINUTE` | 5 |
+| Fallos por correo en 15 min | `PASSWORD_RECOVERY_FAILURES_PER_EMAIL` | 10 |
+| Vigencia del token | `PASSWORD_RECOVERY_EXPIRE_MINUTES` | 30 min |
+| Entregas en 5 min | `PASSWORD_RECOVERY_DELIVERIES_PER_FIVE_MINUTES` | 10 |
+| Entregas en 1 h | `PASSWORD_RECOVERY_DELIVERIES_PER_HOUR` | 100 |
+| Entregas en 6 h | `PASSWORD_RECOVERY_DELIVERIES_PER_SIX_HOURS` | 50 |
+| Entregas en 24 h | `PASSWORD_RECOVERY_DELIVERIES_PER_DAY` | 200 |
+| Trabajos admitidos en la cola `mail` | `PASSWORD_RECOVERY_QUEUE_CAPACITY` | 100 |
+| Antigüedad máxima de una solicitud o entrega en cola | `PASSWORD_RECOVERY_QUEUE_MAX_AGE` | 300 s |
+
+Los límites temporales usan ventanas deslizantes. Cada intento de contacto
+con el relay reserva presupuesto, incluidos los reintentos. En recuperación,
+la espera de reintento cubre al menos el intervalo por correo. Una cola detenida
+conserva sus filas hasta que el worker vuelve a consumirlas. Los trabajos
+caducados se descartan al procesarlos. Puedes depurar hashes caducados con
+`php artisan auth:clear-resets users`.
+
+El techo móvil de 50 intentos en seis horas reduce el agotamiento anticipado
+del presupuesto diario. El cupo sin usar no se acumula. Los techos de cinco
+minutos, una hora y 24 horas y las cuotas por IP y correo se configuran por
+separado. Cada reintento reserva cupo de forma atómica en todas las ventanas
+aplicables. La denegación temporal conserva la respuesta pública y el estado
+de la cuenta. El tráfico distribuido aún puede saturar una ventana y un pico
+legítimo puede tener que esperar a que expiren los intentos anteriores.
+
+Para monitorear el consumo, usar contadores agregados de intentos admitidos y
+rechazados por ventana global, porcentaje del presupuesto diario, profundidad
+y antigüedad de la cola y fallos SMTP. Alertar sobre consumo adelantado,
+retrasos y ausencia de ejecuciones del scheduler. No exportar correos, IP,
+claves HMAC, códigos, enlaces ni contenido de trabajos. Como protección
+futura, evaluar CAPTCHA adaptativo cuando aumente el tráfico anómalo, con una
+alternativa accesible. Su uso y cualquier proveedor quedan por decidir.
+
+### Mantenimiento programado de recuperación
+
+Instala una sola entrada de cron del host para ejecutar cada minuto
+`docker compose exec -T app php artisan schedule:run`. Usa el mismo directorio,
+archivo de interpolación y `compose.prod.yaml` de la instalación. Usa rutas
+absolutas para el binario y la configuración en el crontab. A continuación,
+un ejemplo para una instalación en `/srv/aula-verde` con un archivo de
+interpolación `.docker/production/release.env`. Ajusta las rutas a la instalación.
+
+```cron
+* * * * * cd /srv/aula-verde && /usr/bin/docker compose --env-file .docker/production/release.env -f compose.prod.yaml exec -T app php artisan schedule:run
+```
+
+El usuario del cron necesita acceso a Docker. Verifica el horario con
+`php artisan schedule:list` desde el contenedor. No ejecutes simultáneamente
+`schedule:work` y el cron en esa instalación.
+
+Cada 15 minutos, `recuperacion:limpiar` usa un bloqueo en el almacén
+`database`. Producción puede seguir usando `CACHE_STORE=file` como almacén
+general. Para compartir el bloqueo, las réplicas y el cron deben usar la misma
+base, la misma tabla de bloqueos (`cache_locks` por defecto) y el mismo `CACHE_PREFIX`. Si configuras
+`DB_CACHE_LOCK_CONNECTION`, asegúrate de que sea común a todos.
+La tarea elimina tokens vencidos del broker `users`, borra hasta 500 cuotas caducadas
+y retira trabajos de recuperación que ya vencieron y siguen sin reservar.
+Los trabajos reservados y los trabajos antiguos sin metadato de caducidad
+quedan a cargo del worker al reanudarse. La limpieza de fallidos aplica
+solo a los dos tipos de trabajo de recuperación en la conexión y cola `mail`.
+`PASSWORD_RECOVERY_FAILED_RETENTION_DAYS` define la retención, de siete días
+por defecto. Los registros de otros módulos se conservan.
+
+Los disparadores invalidan tokens al cambiar correo, estado de cuenta o baja
+lógica, incluso con escrituras masivas, y al eliminar definitivamente la
+cuenta. La Issue #42 debe conservar estos disparadores, normalizar correos y
+coordinar cualquier cambio de identidad o sesión con el mismo esquema.
 
 ## Comprobaciones
 

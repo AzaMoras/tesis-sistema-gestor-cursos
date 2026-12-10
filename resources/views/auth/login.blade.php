@@ -32,6 +32,9 @@
                 </div>
                 <button class="btn btn-primary" type="submit">Iniciar sesión</button>
             </form>
+            @if (config('recuperacion.enabled') && config('session.driver') === 'database')
+                <p><a href="{{ route('password.request') }}">¿Olvidaste tu contraseña?</a></p>
+            @endif
             <p>¿Aún no tienes cuenta? <a href="{{ route('register') }}">Crea tu cuenta de participante</a>.</p>
         </div>
     </section>

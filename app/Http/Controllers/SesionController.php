@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
+use App\Models\User;
 use App\Services\Soporte\RetornoInscripcion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,8 +19,14 @@ class SesionController extends Controller
 
     public function store(LoginRequest $request, RetornoInscripcion $retorno): RedirectResponse
     {
+        $credenciales = $request->safe()->only(['email', 'password']);
+        $correos = User::query()->paraCorreoNormalizado($credenciales['email'])->limit(2)->pluck('email');
+        if ($correos->count() === 1) {
+            $credenciales['email'] = $correos->first();
+        }
+
         // Solo el servidor decide el estado admitido; no se aceptan privilegios.
-        if (! Auth::guard('web')->attempt($request->safe()->only(['email', 'password']) + ['estado_cuenta' => 'activa'])) {
+        if (! Auth::guard('web')->attempt($credenciales + ['estado_cuenta' => 'activa'])) {
             return back()->withErrors(['email' => 'No fue posible iniciar sesión con esos datos.'])
                 ->withInput($request->only('email'));
         }

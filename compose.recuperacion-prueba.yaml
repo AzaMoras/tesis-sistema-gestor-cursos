@@ -1,0 +1,67 @@
+name: aula38-recuperacion-prueba
+
+x-app: &app
+  image: aula38-recuperacion-prueba-app:local
+  user: "33:33"
+  environment:
+    APP_ENV: testing
+    APP_DEBUG: "false"
+    APP_KEY: ${AULA38_TEST_KEY:?Genera la clave desechable descrita en docs/DOCKER.md}
+    APP_URL: http://127.0.0.1:8388
+    LOG_CHANNEL: "null"
+    DB_CONNECTION: sqlite
+    DB_DATABASE: /var/www/html/storage/app/private/aula38-prueba.sqlite
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    MAIL_MAILER: array
+    MAIL_SCHEME: smtp
+    MAIL_HOST: mailpit
+    MAIL_PORT: "1025"
+    MAIL_REQUIRE_TLS: "false"
+    MAIL_FROM_ADDRESS: aula-verde@example.test
+    PASSWORD_RECOVERY_ENABLED: "true"
+  volumes:
+    - prueba:/var/www/html/storage
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  app:
+    <<: *app
+    build:
+      context: .
+      target: runtime
+    networks: [prueba]
+  nginx:
+    image: aula38-recuperacion-prueba-nginx:local
+    build:
+      context: .
+      target: nginx
+    ports: ["127.0.0.1:8388:8080"]
+    networks: [prueba]
+    depends_on: [app]
+  mailpit:
+    profiles: [mailpit]
+    image: axllent/mailpit:v1.34.1
+    environment:
+      MP_MAX_MESSAGES: "10"
+      MP_MAX_AGE: 2h
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports: ["127.0.0.1:8389:8025"]
+    networks: [prueba]
+  worker:
+    <<: *app
+    profiles: [manual]
+    networks: [prueba]
+    command: [php, scripts/probar-recuperacion-smtp.php, mailpit]
+  worker-brevo:
+    <<: *app
+    profiles: [manual]
+    networks: [prueba, salida]
+    command: [php, scripts/probar-recuperacion-smtp.php, brevo]
+
+networks:
+  prueba:
+  salida:
+volumes:
+  prueba:

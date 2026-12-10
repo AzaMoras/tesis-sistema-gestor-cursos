@@ -114,7 +114,165 @@ y verifica también las rutas con hash del manifiesto.
 Las migraciones y los seeders son explícitos. El seeder existente crea
 un usuario de muestra y se ejecuta en la prueba de compatibilidad.
 
+### SMTP local y cola de correo
+
+Compose inicia Mailpit. La aplicación se conecta a `mailpit:1025` dentro de
+Docker. PHP ejecutado en el host puede usar `127.0.0.1:1025`. La bandeja está en
+`http://127.0.0.1:8025`. Ambos puertos se publican solo en loopback. Mailpit
+captura los mensajes localmente y elimina periódicamente los que excedan
+100 mensajes o dos horas de antigüedad.
+
+Cuando la base local ya tenga las tablas `jobs` y `failed_jobs`, inicia el
+worker y encola un mensaje ficticio por la conexión `mail`.
+Compose omite el worker al listar servicios sin perfiles activos. Usa
+`--profile mail` para incluirlo o indica `mail-worker` como destino de `up`.
+
+```powershell
+docker compose --profile mail config --services
+docker compose --profile mail up -d --build --wait mail-worker
+@'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+if (! app()->environment('local') || config('mail.mailers.recuperacion.host') !== 'mailpit') {
+    exit(1);
+}
+
+$message = (new Illuminate\Mail\Mailable)
+    ->mailer('recuperacion')->to('prueba@example.test')->subject('Prueba de cola local')
+    ->html('<p>Mensaje de prueba</p>');
+Illuminate\Support\Facades\Queue::connection('mail')->push(new Illuminate\Mail\SendQueuedMailable($message));
+'@ | docker compose exec -T app php
+docker compose --profile mail logs --tail=30 mail-worker
+```
+
+Confirma en la bandeja de Mailpit que llegó el mensaje para `prueba@example.test`.
+Puedes verificar el soporte de tiempos de espera del worker mediante
+`docker compose --profile mail exec -T mail-worker php --ri pcntl`.
+
+### Recuperación de contraseña
+
+Antes de probar el flujo, confirma que la migración de recuperación esté aplicada en
+la base local que elegiste. Compose usa sesiones en base de datos: al pasar de
+archivos a MariaDB, las sesiones anteriores dejan de dar acceso y cada persona
+debe iniciar sesión de nuevo. Los archivos existentes se conservan.
+
+Con Mailpit y el worker activos, abre `http://localhost:8080/login` y selecciona
+«¿Olvidaste tu contraseña?». Usa una cuenta de prueba activa con un correo de
+`example.test`. Abre el mensaje en Mailpit, elige una contraseña nueva e inicia
+sesión con ella. Abrir el enlace otra vez permite mostrar el formulario, pero
+no permite volver a consumir el código. Para ensayar la revocación, inicia
+sesión con esa cuenta en otro navegador antes de restablecerla.
+
+Las dos pantallas usan recursos de la propia aplicación. El código viaja en el
+fragmento del enlace hasta que se confirma el formulario. Si el navegador no
+completa el código, copia el que aparece en el correo. Si hay un error al
+validar el formulario, vuelve a abrir el enlace o pega el código otra vez.
+
+### Ensayo aislado de recuperación con Mailpit o Brevo
+
+Ejecuta estos comandos en PowerShell desde la raíz del repositorio. Usa el
+proyecto separado `aula38-recuperacion-prueba`, un volumen SQLite nuevo y puertos
+en loopback. Mantén la misma terminal para conservar la clave desechable durante
+el ensayo. Antes de empezar, confirma que el nombre del proyecto está libre con
+`docker compose ls --all`. El ensayo usa las migraciones del proyecto sin seeders.
+
+```powershell
+$aula38Bytes = New-Object byte[] 32
+$aula38Rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$aula38Rng.GetBytes($aula38Bytes)
+$aula38Rng.Dispose()
+$env:AULA38_TEST_KEY = 'base64:' + [Convert]::ToBase64String($aula38Bytes)
+docker compose -f compose.recuperacion-prueba.yaml up --build -d app nginx
+docker compose -f compose.recuperacion-prueba.yaml exec app php scripts/probar-recuperacion-smtp.php cuenta
+```
+
+En `cuenta`, introduce únicamente el buzón autorizado para Brevo o
+`prueba@example.test` para Mailpit. Se crea una cuenta activa sin roles y con una
+contraseña aleatoria que solo se sustituye por recuperación. Para repetir el
+ensayo con otro buzón, cierra la pila desechable y vuelve a inicializarla.
+
+Abre `http://127.0.0.1:8388/olvide-mi-contrasena` y envía una solicitud para esa
+cuenta. Completa una de las siguientes opciones.
+
+- **Mailpit.** Inicia el capturador con
+  `docker compose -f compose.recuperacion-prueba.yaml up -d mailpit`. Ejecuta
+  `docker compose -f compose.recuperacion-prueba.yaml run --rm --no-deps worker`.
+  Lee la bandeja en `http://127.0.0.1:8389`. El SMTP 1025 está disponible dentro
+  de la red de Compose y la bandeja conserva hasta diez mensajes por dos horas.
+- **Brevo.** Aplica las condiciones de seguimiento y retención del
+  [despliegue de producción](DESPLIEGUE_PRODUCCION.md#activación-de-la-recuperación).
+  Ejecuta manualmente
+  `docker compose -f compose.recuperacion-prueba.yaml run --rm --no-deps worker-brevo`
+  y confirma el buzón, el remitente validado, el login SMTP y la clave cuando
+  se te soliciten. Los dos últimos se leen con el eco desactivado en una terminal
+  interactiva normal, sin transcripción ni grabación de entradas. Se usan solo
+  en memoria del worker. El comando prescinde de los archivos locales de
+  credenciales. El worker verifica que el único destinatario SMTP sea el buzón
+  de la cuenta de prueba y procesa hasta dos trabajos. El mensaje de éxito
+  confirma aceptación SMTP. Comprueba la entrega en el buzón autorizado.
+
+Inspecciona el cuerpo MIME **recibido** con la carga de contenido remoto
+deshabilitada y sin abrir enlaces de terceros. Tras decodificar el cuerpo con el
+cliente de correo, confirma que conserve el texto plano y una sola URL con el
+origen exacto `http://127.0.0.1:8388`, la ruta `/restablecer-contrasena`, sin query
+y con un fragmento tras `#` idéntico al código de la línea separada del mensaje
+tras la decodificación URL. Si el cliente convierte el texto en enlace, comprueba
+también el destino efectivo. Rechaza redirecciones desde otro dominio, parámetros
+de seguimiento, partes HTML añadidas o píxeles remotos. Si el cliente elimina el
+enlace de loopback, inspecciona el MIME y abre directamente la URL original desde
+la misma máquina.
+
+Abre la URL validada. Comprueba que se complete el campo de código, que el
+fragmento desaparezca de la barra y que puedas guardar una nueva contraseña e
+iniciar sesión. En una ventana privada, comprueba que volver a abrir el enlace no
+permita guardar por segunda vez. Para el acta registra solo los resultados de
+estas comprobaciones, sin pegar el MIME, direcciones, enlaces ni códigos.
+
+```powershell
+docker compose -f compose.recuperacion-prueba.yaml exec app php scripts/probar-recuperacion-smtp.php estado
+```
+
+El resultado final esperado es un usuario, cero trabajos pendientes, cero
+fallidos y cero tokens. Ante un fallo SMTP, conserva únicamente el resultado
+agregado para diagnóstico. Al terminar retira el proyecto y su volumen exclusivo.
+
+```powershell
+docker compose -f compose.recuperacion-prueba.yaml --profile '*' down --volumes
+Remove-Item Env:AULA38_TEST_KEY
+```
+
+#### Evidencia de cierre de la Issue #38
+
+El 9 de diciembre de 2026, el equipo confirmó manualmente la recepción de un
+correo de recuperación por Brevo en el buzón autorizado, el restablecimiento
+de la contraseña, el inicio de sesión con la nueva contraseña y la eliminación
+del token utilizado. También confirmó en el navegador que el login muestra el
+enlace «¿Olvidaste tu contraseña?».
+
+La consulta de solo lectura a la SQLite aislada corroboró el estado final de
+un usuario, cero trabajos pendientes, cero fallidos y cero tokens. Queda
+pendiente verificar el MIME recibido, el destino efectivo del enlace y la
+ausencia de rastreo con la configuración definitiva de Brevo antes de habilitar
+la recuperación en producción.
+
+Queda pendiente incorporar a la memoria LaTeX el uso de Mailpit como
+capturador local y de Brevo como relay SMTP del ensayo, junto con las evidencias
+y los límites de la validación.
+
+### Scheduler de recuperación
+
+El mantenimiento de recuperación se ejecuta cada 15 minutos si hay un
+scheduler activo. En Docker local puedes mantenerlo en primer plano con
+`docker compose exec -T app php artisan schedule:work`. Usa
+`docker compose exec -T app php artisan schedule:list` para ver el horario.
+Después de migrar la base local, puedes comprobar la tarea directamente con
+`docker compose exec -T app php artisan recuperacion:limpiar`.
+
 ### Suite de pruebas con SQLite en memoria
+
 
 ```powershell
 docker compose exec -T -e APP_ENV=testing -e DB_CONNECTION=sqlite -e 'DB_DATABASE=:memory:' -e 'DB_URL=' app php vendor/bin/phpunit --display-warnings --do-not-cache-result
@@ -122,6 +280,8 @@ docker compose exec -T -e APP_ENV=testing -e DB_CONNECTION=sqlite -e 'DB_DATABAS
 
 Las variables se fijan antes de arrancar PHP. `tests/TestCase.php` exige
 `testing`, SQLite en memoria, URL vacía y configuración sin caché.
+PHPUnit fuerza caché y sesiones en memoria, correo `array` y cola `sync`
+para que la suite quede aislada de los almacenes y transportes del entorno local.
 
 Sin Docker, con PHP 8.4, Composer 2 y `pdo_sqlite`, usa una sesión de
 PowerShell dedicada y ciérrala al terminar. La clave de prueba se conserva

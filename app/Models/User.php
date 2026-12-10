@@ -45,6 +45,11 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
+    public function scopeParaCorreoNormalizado(Builder $query, string $correo): void
+    {
+        $query->whereRaw('LOWER(email) = ?', [$correo]);
+    }
+
     /** Todas las asignaciones; para autorización usar rolesEnInstitucion(). */
     public function roles(): BelongsToMany
     {

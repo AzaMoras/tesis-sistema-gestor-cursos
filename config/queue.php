@@ -43,6 +43,13 @@ return [
             'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
             'after_commit' => false,
         ],
+        'mail' => [
+            'driver' => 'database',
+            'table' => 'jobs',
+            'queue' => 'mail',
+            'retry_after' => 90,
+            'after_commit' => true,
+        ],
 
         'beanstalkd' => [
             'driver' => 'beanstalkd',
