@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AulaVirtualController;
+use App\Http\Controllers\CancelacionInscripcionController;
 use App\Http\Controllers\CatalogoCursosController;
 use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\InicioController;
@@ -30,6 +31,11 @@ Route::middleware(['auth:web', 'cuenta.activa', 'verified'])->group(function ():
     Route::get('/mis-cursos', MisCursosController::class)->name('mis-cursos');
     Route::get('/mis-cursos/{inscripcion}/aula', AulaVirtualController::class)
         ->whereNumber('inscripcion')->name('aula.show');
+    Route::controller(CancelacionInscripcionController::class)->prefix('mis-cursos/{inscripcion}/cancelar')
+        ->whereNumber('inscripcion')->group(function (): void {
+            Route::get('/', 'confirmar')->name('inscripciones.cancelar');
+            Route::post('/', 'guardar')->name('inscripciones.cancelar.store');
+        });
 });
 
 Route::middleware('guest:web')->group(function (): void {

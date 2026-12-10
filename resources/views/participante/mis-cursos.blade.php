@@ -63,6 +63,10 @@
                         @else
                             <p class="text-muted">El detalle público de este curso ya no está disponible. Tu registro se conserva.</p>
                         @endif
+                        @if (in_array($inscripcion->id, $cancelables, true))
+                            <a class="btn btn-outline" href="{{ route('inscripciones.cancelar', $inscripcion->id) }}"
+                                aria-label="Cancelar inscripción a {{ $curso->titulo }}, grupo {{ $grupo->codigo }}">Cancelar inscripción</a>
+                        @endif
                     </article>
                 @endforeach
             </div>
