@@ -5,12 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Inscripcion;
 use App\Services\AulaVirtualService;
 use App\Services\CatalogoCursosService;
+use App\Services\InscripcionService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class MisCursosController extends Controller
 {
-    public function __invoke(Request $request, CatalogoCursosService $catalogo, AulaVirtualService $aula): View
+    public function __invoke(Request $request, CatalogoCursosService $catalogo, AulaVirtualService $aula, InscripcionService $inscripciones): View
     {
         $participante = $request->user()->participante()->first();
         abort_unless($participante, 403, 'Tu cuenta no tiene un perfil de participante activo.');
@@ -27,7 +28,13 @@ class MisCursosController extends Controller
             ->map(fn ($registro) => $registro->grupo?->edicion?->curso_id)->filter())->pluck('id');
 
         $accesosAula = $registros->getCollection()->mapWithKeys(fn ($registro) => [$registro->id => $aula->disponibilidad($request->user(), $registro->id)]);
+        $cancelables = $registros->getCollection()->filter(function (Inscripcion $registro) use ($request, $inscripciones): bool {
+            $institucion = $registro->grupo?->edicion?->curso?->institucion;
 
-        return view('participante.mis-cursos', ['inscripciones' => $registros, 'cursosPublicos' => $publicos, 'accesosAula' => $accesosAula]);
+            return $institucion && $inscripciones->puedeCancelar($request->user(), $institucion->id, $registro);
+        })->modelKeys();
+
+        return view('participante.mis-cursos', ['inscripciones' => $registros, 'cursosPublicos' => $publicos,
+            'accesosAula' => $accesosAula, 'cancelables' => $cancelables]);
     }
 }

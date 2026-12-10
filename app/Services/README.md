@@ -18,7 +18,7 @@ atributos modificados de modelos recibidos desde otra capa.
 | Crear solicitud | Pública, solo institución activa y datos de contacto validados |
 | Consultar/rechazar solicitud | `solicitudes.revisar` |
 | Aprobar y provisionar Participante pendiente | `solicitudes.revisar` y rol `administrador` en la institución |
-| Inscribir/cancelar | Participante propietario con rol institucional, o `inscripciones.gestionar` |
+| Inscribir/cancelar | Participante propietario con rol institucional, o `inscripciones.gestionar`. Al cancelar una inscripción ajena, el instructor sin rol de gestión debe estar asignado al grupo. |
 | Registrar pago pendiente | Participante propietario, o `pagos.registrar` |
 | Verificar/rechazar pago | `pagos.verificar` |
 | Confirmar inscripción cubierta por pagos verificados | `pagos.verificar` |
@@ -105,9 +105,24 @@ una de pago conserva `pendiente_pago` y reserva con la duración acordada. Nunca
 se reutiliza silenciosamente una inscripción cancelada: la restricción única
 participante/grupo se mantiene. Un cupo cero no admite inscripciones.
 
-`cancelar()` es idempotente, libera la reserva y registra auditoría. La cancelación
-con pagos ya revisados, entregas, asistencias o constancias se bloquea hasta definir
-las reglas financieras y académicas de ese caso. No realiza devoluciones.
+`cancelar()` acepta `confirmada` o `pendiente_pago`, con motivo de hasta 4000
+caracteres. La transición a `cancelada`, la fecha, el retiro de la reserva y la
+bitácora con usuario, institución, motivo y estados se guardan en una transacción.
+Un segundo intento se rechaza y conserva la primera fecha y bitácora. Los pagos
+revisados, entregas, asistencias y constancias bloquean la cancelación. Un pago
+pendiente se conserva tal como fue registrado. El expediente permanece en el
+historial y el cálculo de ocupación deja de contar el registro cancelado.
+La operación carece de efectos de cobro, devolución, reinscripción y reasignación.
+
+En **Mis cursos**, el propietario puede abrir la confirmación desde una inscripción
+elegible. El listado de **Gestión → Grupos → Ver detalles** está disponible para
+administradores y coordinadores que ya tienen `cursos.gestionar` e
+`inscripciones.gestionar` en la institución. Allí se puede filtrar por nombre o
+estado. La confirmación es de solo lectura. El formulario de ambas interfaces
+requiere sesión, cuenta activa, CSRF, confirmación explícita y motivo. El servicio
+vuelve a autorizar y comprobar el estado y el historial bajo bloqueo al recibir
+el POST. La ruta de Mis cursos aplica además la verificación de correo cuando
+está habilitada.
 
 `confirmarConPagosVerificados()` es un paso separado de verificar un pago. Exige
 reserva vigente, requisitos y cupo, y fondos verificados suficientes en la moneda
@@ -117,6 +132,26 @@ reservas vencidas ni cambia automáticamente un pago real recibido fuera de plaz
 Se consideran ocupados los registros no cancelados, excepto reservas de pago con
 vencimiento conocido ya cumplido. Los estados desconocidos y reservas sin fecha
 se cuentan conservadoramente para no liberar lugares sin una regla.
+
+#### Coordinación académica y operativa
+
+- `EvaluacionService::registrar()` bloquea edición, grupo e inscripción antes de
+  bloquear la entrega y comprobar que la inscripción está confirmada.
+  `VigenciaAccesoService::activar()` y `aplicarProrrogaGratuita()` usan el mismo
+  orden y comprueban estado, fecha de inscripción y fecha de cancelación.
+- Las rutas del aula en esta rama consultan materiales. Para las entregas y
+  asistencias, los intentos, el reforzamiento y la futura emisión de constancias,
+  coordinar con Esme el bloqueo de edición → grupo → inscripción → registro
+  académico. Dentro de la misma transacción, releer el estado y aplicar vigencia,
+  permisos y plazos antes de escribir. `exigirPuedeIniciar()` toma el bloqueo
+  cuando se invoca dentro de la transacción que persiste la acción. El diagnóstico
+  actual de `ConstanciaService` es de lectura. Su resultado necesita comprobarse
+  de nuevo bajo bloqueo al implementar la emisión. [Entregas #26](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/issues/26) · [Evaluaciones #27](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/issues/27) · [Vigencia #28](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/issues/28) · [Constancias #29](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/issues/29)
+- La lista de espera podrá reutilizar la ocupación liberada y el orden de bloqueo.
+  Sus ofertas y reasignaciones corresponden a su propio flujo. [Lista de espera #40](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/issues/40)
+- El flujo de pagos administrativos deberá definir cómo revisar los pagos
+  pendientes que se conservan tras cancelar. La confirmación actual exige una
+  inscripción pendiente de pago con reserva vigente. [Pagos #44](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/issues/44)
 
 ### PagoService
 

@@ -15,12 +15,16 @@ use App\Services\Soporte\DecisionOperacionPendiente;
 use App\Services\Soporte\Importes;
 use App\Services\Soporte\ReglasOperacion;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 final class InscripcionService
 {
+    public const MAX_MOTIVO_CANCELACION = 4000;
+
     public function __construct(
         private readonly AutorizacionInstitucional $acceso,
         private readonly AuditoriaService $auditoria,
@@ -210,33 +214,72 @@ final class InscripcionService
         }, 3);
     }
 
-    public function cancelar(User $actor, int $institucionId, int $inscripcionId): Inscripcion
+    public function cancelar(User $actor, int $institucionId, int $inscripcionId, string $motivo): Inscripcion
     {
-        return DB::transaction(function () use ($actor, $institucionId, $inscripcionId): Inscripcion {
-            $actor = $this->acceso->usuario($actor, $institucionId);
-            $inscripcion = $this->acceso->inscripcion($institucionId, $inscripcionId, true);
-            $participante = $this->acceso->participante($institucionId, $inscripcion->participante_id);
-            $this->acceso->exigirPropietarioOPermiso($actor, $institucionId, $participante, 'inscripciones.gestionar');
+        return DB::transaction(function () use ($actor, $institucionId, $inscripcionId, $motivo): Inscripcion {
+            $inscripcion = $this->inscripcionParaCancelar($actor, $institucionId, $inscripcionId, true);
+            $anterior = $inscripcion->estado;
             $cancelada = $this->reglas->estado('inscripcion.cancelada');
-            if ($inscripcion->estado === $cancelada) {
-                return $inscripcion;
-            }
-            if (! in_array($inscripcion->estado, [$this->reglas->estado('inscripcion.pendiente_pago'), $this->reglas->estado('inscripcion.confirmada')], true)) {
-                throw ValidationException::withMessages(['inscripcion' => 'El estado actual no admite cancelación por este flujo.']);
-            }
-            if ($inscripcion->pagos()->where('estado', '!=', $this->reglas->estado('pago.pendiente'))->lockForUpdate()->first()
-                || $inscripcion->entregas()->exists() || $inscripcion->asistencias()->exists() || $inscripcion->constancia()->exists()) {
-                throw ValidationException::withMessages(['inscripcion' => 'La cancelación con pagos revisados o historial académico requiere una política específica.']);
-            }
+            $datos = Validator::make(['motivo' => trim($motivo)], [
+                'motivo' => ['required', 'string', 'max:'.self::MAX_MOTIVO_CANCELACION],
+            ], ['motivo.max' => 'El motivo no puede superar los '.self::MAX_MOTIVO_CANCELACION.' caracteres.'])->validate();
 
             $inscripcion->estado = $cancelada;
             $inscripcion->fecha_cancelacion = now();
             $inscripcion->reserva_vence_at = null;
             $inscripcion->save();
-            $this->auditoria->registrar($actor, $institucionId, 'inscripciones.cancelar', $inscripcion);
+            $this->auditoria->registrar($actor, $institucionId, 'inscripciones.cancelar', $inscripcion, [
+                'motivo' => $datos['motivo'],
+                'estado_anterior' => $anterior,
+                'estado_nuevo' => $cancelada,
+            ]);
 
             return $inscripcion;
         }, 3);
+    }
+
+    /** Orientación de lectura. La cancelación repite las comprobaciones bajo bloqueo. */
+    public function puedeCancelar(User $actor, int $institucionId, Inscripcion $inscripcion): bool
+    {
+        try {
+            $this->exigirTransicionCancelable($inscripcion);
+            $this->inscripcionParaCancelar($actor, $institucionId, $inscripcion->id, false);
+
+            return true;
+        } catch (AuthorizationException|ModelNotFoundException|DecisionOperacionPendiente|ValidationException) {
+            return false;
+        }
+    }
+
+    public function inscripcionParaCancelar(User $actor, int $institucionId, int $inscripcionId, bool $bloquear = false): Inscripcion
+    {
+        $actor = $this->acceso->usuario($actor, $institucionId);
+        $inscripcion = $this->acceso->inscripcion($institucionId, $inscripcionId, $bloquear);
+        $this->acceso->exigirPropietarioOPermiso($actor, $institucionId, $inscripcion->participante, 'inscripciones.gestionar');
+        if ((int) $inscripcion->participante->user_id !== (int) $actor->getKey()) {
+            $this->acceso->exigirGrupoInstructor($actor, $institucionId, $inscripcion->grupo);
+        }
+        $this->exigirTransicionCancelable($inscripcion);
+
+        $pagosRevisados = $inscripcion->pagos()->where('estado', '!=', $this->reglas->estado('pago.pendiente'));
+        // Leer el historial actual tras esperar por los bloqueos, incluso con REPEATABLE READ.
+        foreach ([$pagosRevisados, $inscripcion->entregas(), $inscripcion->asistencias(), $inscripcion->constancia()] as $historial) {
+            if ($historial->when($bloquear, fn ($consulta) => $consulta->lockForUpdate())->first(['id'])) {
+                throw ValidationException::withMessages(['inscripcion' => 'Esta inscripción tiene historial académico o pagos revisados y no se puede cancelar.']);
+            }
+        }
+
+        return $inscripcion;
+    }
+
+    private function exigirTransicionCancelable(Inscripcion $inscripcion): void
+    {
+        if ($inscripcion->estado === $this->reglas->estado('inscripcion.cancelada') || $inscripcion->fecha_cancelacion !== null) {
+            throw ValidationException::withMessages(['inscripcion' => 'La inscripción ya tiene una cancelación registrada.']);
+        }
+        if (! in_array($inscripcion->estado, [$this->reglas->estado('inscripcion.pendiente_pago'), $this->reglas->estado('inscripcion.confirmada')], true)) {
+            throw ValidationException::withMessages(['inscripcion' => 'El estado actual no admite cancelación por este flujo.']);
+        }
     }
 
     private function exigirApertura(Grupo $grupo, bool $nuevaInscripcion = true): void

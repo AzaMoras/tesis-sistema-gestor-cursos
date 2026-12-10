@@ -44,7 +44,7 @@ class InscripcionServiceTest extends ServiceTestCase
     {
         $enrollment = $this->enroll();
         $this->rejects(fn () => $this->enroll(), ValidationException::class, 'inscripcion');
-        $this->app->make(InscripcionService::class)->cancelar($this->participante->usuario, $this->institucion->id, $enrollment->id);
+        $this->app->make(InscripcionService::class)->cancelar($this->participante->usuario, $this->institucion->id, $enrollment->id, 'No podré asistir.');
         $this->rejects(fn () => $this->enroll(), ValidationException::class, 'inscripcion');
         $this->assertDatabaseCount('inscripciones', 1);
     }
@@ -152,20 +152,5 @@ class InscripcionServiceTest extends ServiceTestCase
         $this->payment($enrollment, ['estado' => 'verificado', 'verificado_por' => $this->admin->id, 'fecha_pago' => now()]);
         $this->rejects(fn () => $this->app->make(InscripcionService::class)->confirmarConPagosVerificados($this->admin, $this->institucion->id, $enrollment->id), ValidationException::class, 'inscripcion');
         self::assertSame('pendiente_pago', $enrollment->fresh()->estado);
-    }
-
-    public function test_cancellation_is_idempotent_and_blocks_academic_history(): void
-    {
-        $enrollment = $this->enroll();
-        $service = $this->app->make(InscripcionService::class);
-        $cancelled = $service->cancelar($this->participante->usuario, $this->institucion->id, $enrollment->id);
-        self::assertSame('cancelada', $cancelled->estado);
-        self::assertNotNull($cancelled->fecha_cancelacion);
-        $service->cancelar($this->participante->usuario, $this->institucion->id, $enrollment->id);
-        self::assertSame(1, Bitacora::where('accion', 'inscripciones.cancelar')->count());
-        $other = $this->participant();
-        $withHistory = $this->enrollment(participant: $other);
-        $this->submission($withHistory);
-        $this->rejects(fn () => $service->cancelar($other->usuario, $this->institucion->id, $withHistory->id), ValidationException::class, 'inscripcion');
     }
 }

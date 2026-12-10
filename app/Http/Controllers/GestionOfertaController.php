@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Inscripcion;
 use App\Services\GestionOfertaService;
+use App\Services\InscripcionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -39,7 +41,7 @@ class GestionOfertaController extends Controller
         return view('gestion.index', compact('institucion', 'tipo', 'registros'))->with('oferta', $this->oferta);
     }
 
-    public function formulario(Request $request)
+    public function formulario(Request $request, InscripcionService $inscripciones)
     {
         [$institucion, $tipo] = $this->contexto($request);
         $id = $request->route('registro');
@@ -57,7 +59,29 @@ class GestionOfertaController extends Controller
             default => collect(),
         };
 
-        return view('gestion.formulario', compact('institucion', 'tipo', 'registro', 'editable', 'datos', 'padres', 'soloLectura', 'puedeEditar', 'cursoPublicado', 'camposCurso'));
+        $vista = view('gestion.formulario', compact('institucion', 'tipo', 'registro', 'editable', 'datos', 'padres', 'soloLectura', 'puedeEditar', 'cursoPublicado', 'camposCurso'));
+        if ($tipo !== 'grupos' || ! $soloLectura
+            || ! $request->user()->permisosEnInstitucion($institucion->id)->where('permisos.clave', 'inscripciones.gestionar')->exists()) {
+            return $vista;
+        }
+
+        $estadosInscripcion = ['confirmada' => 'Confirmada', 'pendiente_pago' => 'Pendiente de pago', 'cancelada' => 'Cancelada'];
+        $filtrosInscripcion = $request->validate([
+            'q' => ['nullable', 'string', 'max:180'],
+            'estado' => ['nullable', Rule::in(array_keys($estadosInscripcion))],
+            'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
+        ]);
+        $inscripcionesGrupo = $registro->inscripciones()->with('participante.usuario:id,name')
+            ->when(isset($filtrosInscripcion['q']), fn ($query) => $query->whereHas(
+                'participante.usuario', fn ($usuario) => $usuario->where('name', 'like', '%'.$filtrosInscripcion['q'].'%'),
+            ))
+            ->when($filtrosInscripcion['estado'] ?? null, fn ($query, $estado) => $query->where('estado', $estado))
+            ->orderByDesc('id')->paginate(12)->appends($filtrosInscripcion)->fragment('inscripciones-grupo');
+        $cancelables = $inscripcionesGrupo->getCollection()->filter(
+            fn (Inscripcion $inscripcion) => $inscripciones->puedeCancelar($request->user(), $institucion->id, $inscripcion),
+        )->modelKeys();
+
+        return $vista->with(compact('inscripcionesGrupo', 'estadosInscripcion', 'filtrosInscripcion', 'cancelables'));
     }
 
     public function guardar(Request $request)

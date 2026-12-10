@@ -89,5 +89,8 @@
         </fieldset>
     </form>
     @endif
+    @isset($inscripcionesGrupo)
+        @include('gestion.inscripciones-grupo')
+    @endisset
     <p class="gestion-volver"><a class="btn btn-outline" href="{{ route('gestion.'.$tipo.'.index', $institucion->id) }}">Volver al listado</a></p>
 @endsection

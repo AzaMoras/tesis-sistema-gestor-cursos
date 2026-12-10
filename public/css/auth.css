@@ -12,6 +12,21 @@
 .auth-form [aria-invalid=true]{border-width:2px}
 .public-access form{margin:0}
 
+.cancelacion-formulario textarea {
+    width: 100%;
+    min-width: 0;
+    resize: vertical;
+    padding: 10px 12px;
+    border: 1px solid var(--muted);
+    border-radius: 8px;
+    background: var(--page);
+    color: var(--evergreen);
+}
+.cancelacion-formulario textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.auth-form.cancelacion-formulario .inscripcion-confirmacion { display: flex; }
+.cancelacion-formulario input[type=checkbox] { width: 20px; min-height: 20px; padding: 0; }
+.cancelacion-aviso { margin-block: 14px; }
+
 .auth-brand { margin-bottom: 18px; }
 .cuenta-contextos { display: grid; gap: 12px; margin-top: 24px; }
 .cuenta-contexto:has(h2) {

@@ -25,9 +25,8 @@ persistentes. No modifica `.env` ni la configuración de BD del sistema.
 `RefreshDatabase` puede ejecutar internamente `migrate:fresh`, exclusivamente
 sobre la SQLite en memoria ya verificada. Los datos desaparecen al terminar.
 
-Una futura suite específica de MariaDB necesita un arnés separado, credenciales
-exclusivas y verificación de una BD descartable; no se debe desactivar esta
-protección para apuntar a la BD de desarrollo.
+Las pruebas de concurrencia de MariaDB se ejecutan con un arnés separado. Las
+guardas de PHPUnit permanecen activas para SQLite.
 
 ## Fixtures y reglas pendientes
 
@@ -48,6 +47,8 @@ cuando falta esa política.
 | --- | --- |
 | `Feature/Services/SolicitudRegistroServiceTest.php` | Solicitud pública sin privilegios, validación, duplicados, aprobación autorizada e idempotente, cuenta pendiente, documentos, rechazo, correo existente, institución y rollback ante fallo de auditoría |
 | `Feature/Services/InscripcionServiceTest.php` | Inscripción gratuita y de pago, precio real de edición, duplicados incluso cancelados, último lugar, reservas vigentes/vencidas, cupo cero/nulo, propietarios, personal autorizado, requisitos documentales y confirmación con fondos verificados |
+| `Feature/Services/CancelacionInscripcionTest.php` | Liberación de cupo, estados, duplicados, roles, institución, historial, motivo, bitácora y rollback |
+| `Feature/CancelacionInscripcionHttpTest.php` | Mis cursos y Gestión, autenticación, CSRF, filtros, solicitudes manipuladas, confirmación explícita, motivo, instituciones ajenas, reservas, historial y disponibilidad pública |
 | `Feature/Services/PagoServiceTest.php` | Registro pendiente, referencias de reintento y externas únicas, precisión, permisos, evidencia y fecha de revisión, moneda, abonos/sobrepago, rechazo y pagos tardíos sin recuperar lugares |
 | `Feature/Services/EvaluacionServiceTest.php` | Evaluación manual, límites de puntaje, idempotencia, correcciones bloqueadas, instructor asignado, institución, módulo/curso, intento y fechas, inscripción confirmada, privacidad y desglose exacto sin nota final inventada |
 | `Feature/Services/ConstanciaServiceTest.php` | Diagnóstico sin emisión ficticia, reglas faltantes, inscripción pendiente, actividades sin evaluar, asistencias de otro grupo, permisos, propiedad y consulta de registros existentes |
@@ -63,14 +64,33 @@ con un listener de eventos de Eloquent para verificar la reversión real de cuen
 perfil y asignación del rol. Las rutas y documentos de los fixtures no representan
 integraciones reales de almacenamiento o generación de PDF.
 
-## Límite de concurrencia
+## Concurrencia de cancelación (Issue #39)
 
-Los casos de cupo comprueban secuencialmente el último lugar y las reservas.
-SQLite ignora `FOR UPDATE`; estos resultados no demuestran el comportamiento de
-bloqueos, aislamiento, deadlocks ni solicitudes simultáneas de MariaDB. Eso requiere
-pruebas adicionales contra una instancia MariaDB de testing aislada.
+SQLite comprueba la lógica de cupo en solicitudes sucesivas. Para reproducir los
+bloqueos reales, con Docker activo y PHP con `pdo_mysql`, ejecutar desde la raíz:
 
-Resultado de la ejecución realizada en esta etapa: **113 pruebas aprobadas y
-353 aserciones**, incluidas las dos pruebas de ejemplo preexistentes. Las pruebas
-nuevas no modifican los servicios ni afirman que se emiten constancias o se
-procesan pagos mediante una pasarela.
+```powershell
+php scripts/probar-concurrencia-cancelacion.php
+```
+
+El arnés inicia un contenedor efímero con la imagen `mariadb:11.8.9-noble` de
+Compose, puerto aleatorio en loopback, una base vacía y credenciales exclusivas.
+Antes de migrar comprueba nombre de servidor, versión, base y aislamiento
+`REPEATABLE READ`. El contenedor se elimina al detenerse. La prueba espera que los
+procesos independientes alcancen el bloqueo de edición antes de confirmar la
+transacción principal.
+
+- Una cancelación y tres solicitudes en espera. La cancelación duplicada se
+  rechaza y solo una de las dos altas obtiene el último lugar.
+- Una entrega concurrente protegida por el bloqueo de la inscripción. La
+  cancelación posterior detecta la entrega y conserva el historial y el cupo.
+
+Ejecutar la suite general con `php vendor/phpunit/phpunit/phpunit --do-not-cache-result --colors=never`.
+
+Resultado al cerrar los bloques 02 y 03 de la Issue #39, el 10/12/2026:
+
+- Suite general en SQLite en memoria: `OK (495 tests, 4183 assertions)`.
+- MariaDB 11.8.9: pasaron ambos escenarios de concurrencia.
+- Chrome en modo headless: Mis cursos, confirmación y detalle de grupo a 390 y
+  1440 px, en modos claro y oscuro. Los controles de cancelación quedaron visibles
+  y las pantallas no tuvieron desbordamiento horizontal.
