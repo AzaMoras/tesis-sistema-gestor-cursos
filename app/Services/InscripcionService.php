@@ -17,6 +17,7 @@ use App\Services\Soporte\ReglasOperacion;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 final class InscripcionService
@@ -210,22 +211,34 @@ final class InscripcionService
         }, 3);
     }
 
-    public function cancelar(User $actor, int $institucionId, int $inscripcionId): Inscripcion
+    public function cancelar(User $actor, int $institucionId, int $inscripcionId, string $motivo): Inscripcion
     {
-        return DB::transaction(function () use ($actor, $institucionId, $inscripcionId): Inscripcion {
+        return DB::transaction(function () use ($actor, $institucionId, $inscripcionId, $motivo): Inscripcion {
             $actor = $this->acceso->usuario($actor, $institucionId);
             $inscripcion = $this->acceso->inscripcion($institucionId, $inscripcionId, true);
-            $participante = $this->acceso->participante($institucionId, $inscripcion->participante_id);
-            $this->acceso->exigirPropietarioOPermiso($actor, $institucionId, $participante, 'inscripciones.gestionar');
-            $cancelada = $this->reglas->estado('inscripcion.cancelada');
-            if ($inscripcion->estado === $cancelada) {
-                return $inscripcion;
+            $this->acceso->exigirPropietarioOPermiso($actor, $institucionId, $inscripcion->participante, 'inscripciones.gestionar');
+            if ((int) $inscripcion->participante->user_id !== (int) $actor->getKey()) {
+                $this->acceso->exigirGrupoInstructor($actor, $institucionId, $inscripcion->grupo);
             }
-            if (! in_array($inscripcion->estado, [$this->reglas->estado('inscripcion.pendiente_pago'), $this->reglas->estado('inscripcion.confirmada')], true)) {
+
+            $anterior = $inscripcion->estado;
+            $cancelada = $this->reglas->estado('inscripcion.cancelada');
+            if ($anterior === $cancelada || $inscripcion->fecha_cancelacion !== null) {
+                throw ValidationException::withMessages(['inscripcion' => 'La inscripción ya tiene una cancelación registrada.']);
+            }
+            if (! in_array($anterior, [$this->reglas->estado('inscripcion.pendiente_pago'), $this->reglas->estado('inscripcion.confirmada')], true)) {
                 throw ValidationException::withMessages(['inscripcion' => 'El estado actual no admite cancelación por este flujo.']);
             }
+
+            $datos = Validator::make(['motivo' => trim($motivo)], [
+                'motivo' => ['required', 'string', 'max:4000'],
+            ])->validate();
+
+            // Leer el historial actual tras esperar por los bloqueos, incluso con REPEATABLE READ.
             if ($inscripcion->pagos()->where('estado', '!=', $this->reglas->estado('pago.pendiente'))->lockForUpdate()->first()
-                || $inscripcion->entregas()->exists() || $inscripcion->asistencias()->exists() || $inscripcion->constancia()->exists()) {
+                || $inscripcion->entregas()->lockForUpdate()->first(['id'])
+                || $inscripcion->asistencias()->lockForUpdate()->first(['id'])
+                || $inscripcion->constancia()->lockForUpdate()->first(['id'])) {
                 throw ValidationException::withMessages(['inscripcion' => 'La cancelación con pagos revisados o historial académico requiere una política específica.']);
             }
 
@@ -233,7 +246,11 @@ final class InscripcionService
             $inscripcion->fecha_cancelacion = now();
             $inscripcion->reserva_vence_at = null;
             $inscripcion->save();
-            $this->auditoria->registrar($actor, $institucionId, 'inscripciones.cancelar', $inscripcion);
+            $this->auditoria->registrar($actor, $institucionId, 'inscripciones.cancelar', $inscripcion, [
+                'motivo' => $datos['motivo'],
+                'estado_anterior' => $anterior,
+                'estado_nuevo' => $cancelada,
+            ]);
 
             return $inscripcion;
         }, 3);
