@@ -50,13 +50,16 @@ class User extends Authenticatable implements MustVerifyEmail
         $query->whereRaw('LOWER(email) = ?', [$correo]);
     }
 
-    /** Todas las asignaciones; para autorización usar rolesEnInstitucion(). */
+    /** Roles vigentes. Para el historial, consultar las asignaciones de UsuarioRol. */
     public function roles(): BelongsToMany
     {
-        return $this->belongsToMany(Rol::class, 'usuario_rol', 'user_id', 'rol_id')
+        $roles = $this->belongsToMany(Rol::class, 'usuario_rol', 'user_id', 'rol_id')
             ->using(UsuarioRol::class)
             ->withPivot('id', 'institucion_id', 'asignado_por')
             ->withTimestamps();
+        UsuarioRol::filtrarVigentes($roles->getQuery());
+
+        return $roles;
     }
 
     public function rolesEnInstitucion(int $institucionId): BelongsToMany
@@ -75,10 +78,13 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function instituciones(): BelongsToMany
     {
-        return $this->belongsToMany(Institucion::class, 'usuario_rol', 'user_id', 'institucion_id')
+        $instituciones = $this->belongsToMany(Institucion::class, 'usuario_rol', 'user_id', 'institucion_id')
             ->using(UsuarioRol::class)
             ->withPivot('id', 'rol_id', 'asignado_por')
             ->withTimestamps();
+        UsuarioRol::filtrarVigentes($instituciones->getQuery());
+
+        return $instituciones;
     }
 
     public function participante(): HasOne

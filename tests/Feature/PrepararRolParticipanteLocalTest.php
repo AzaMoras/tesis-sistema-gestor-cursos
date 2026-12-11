@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Bitacora;
+use App\Models\Inactivo;
 use App\Models\Rol;
 use App\Models\User;
 use App\Models\UsuarioRol;
@@ -88,6 +89,19 @@ class PrepararRolParticipanteLocalTest extends InscripcionPublicaTestCase
         }
         self::assertFalse(Rol::where('clave', 'participante')->exists());
         $this->assertDatabaseCount('bitacora', 0);
+    }
+
+    public function test_suspension_o_revocacion_invalida_la_autorizacion_de_consola(): void
+    {
+        $asignacion = UsuarioRol::query()->sole();
+        $baja = $this->record(Inactivo::class, ['entidad' => Inactivo::ACCESO_INSTITUCIONAL, 'institucion_id' => $this->institucion->id,
+            'registro_id' => $this->operador->id, 'desactivado_por' => $this->operador->id, 'motivo' => 'Prueba']);
+        $this->artisan('aula-verde:preparar-rol-participante', $this->opciones())->assertFailed();
+        $baja->forceFill(['restaurado_en' => now(), 'restaurado_por' => $this->operador->id])->save();
+        $this->record(Inactivo::class, ['entidad' => Inactivo::ASIGNACION_DE_ROL, 'institucion_id' => $this->institucion->id,
+            'registro_id' => $asignacion->id, 'desactivado_por' => $this->operador->id, 'motivo' => 'Prueba']);
+        $this->artisan('aula-verde:preparar-rol-participante', $this->opciones())->assertFailed();
+        self::assertFalse(Rol::where('clave', 'participante')->exists());
     }
 
     public function test_cancelar_cualquiera_de_las_confirmaciones_no_escribe(): void

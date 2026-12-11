@@ -8,7 +8,7 @@ use PDO;
 
 trait VerificaPreparacionLocal
 {
-    protected function destino(): ?Connection
+    protected function destino(bool $soloLoopback = true): ?Connection
     {
         $base = $this->option('base');
         if (! is_string($base) || trim($base) === '') {
@@ -43,10 +43,12 @@ trait VerificaPreparacionLocal
         }
         $host = $config['host'] ?? null;
         if ($this->option('autorizar-pruebas') || ! in_array($config['driver'] ?? null, ['mysql', 'mariadb'], true)
-            || ! in_array($host, ['127.0.0.1', 'localhost', '::1'], true)
+            || ! is_string($host) || $host === '' || ($soloLoopback && ! in_array($host, ['127.0.0.1', 'localhost', '::1'], true))
             || $host !== $this->option('host') || (string) ($config['port'] ?? '') !== $this->option('puerto')
             || ! empty($config['unix_socket'])) {
-            $this->error('Se requiere MariaDB local por TCP y coincidencia exacta de host/puerto esperados.');
+            $this->error($soloLoopback
+                ? 'Se requiere MariaDB local por TCP y coincidencia exacta de host/puerto esperados.'
+                : 'Se requiere MariaDB por TCP y coincidencia exacta de host/puerto esperados.');
 
             return null;
         }
@@ -63,7 +65,7 @@ trait VerificaPreparacionLocal
 
             return null;
         }
-        $this->info('MariaDB local comprobada. Base efectiva: '.$servidor->base_actual);
+        $this->info(($soloLoopback ? 'MariaDB local' : 'MariaDB').' comprobada. Base efectiva: '.$servidor->base_actual);
         $tablas = ['users', 'instituciones', 'roles', 'permisos', 'rol_permiso', 'usuario_rol', 'bitacora'];
         $motores = $conexion->table('information_schema.TABLES')->where('TABLE_SCHEMA', $base)
             ->whereIn('TABLE_NAME', $tablas)->pluck('ENGINE', 'TABLE_NAME');

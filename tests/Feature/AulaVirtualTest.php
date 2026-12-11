@@ -13,6 +13,7 @@ use App\Models\Rol;
 use App\Models\RolPermiso;
 use App\Models\User;
 use App\Models\UsuarioRol;
+use App\Services\AdministracionUsuariosService;
 use App\Services\InscripcionService;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\InscripcionPublicaTestCase;
@@ -108,8 +109,20 @@ class AulaVirtualTest extends InscripcionPublicaTestCase
         $this->get($this->aula())->assertForbidden()->assertDontSee('Material privado publicado');
         $this->get('/mis-cursos')->assertOk()->assertDontSee('Entrar al aula');
         $this->categoria->forceFill(['institucion_id' => $this->institucion->id])->save();
-        $this->usuario->rolesEnInstitucion($this->institucion->id)->detach();
-        $this->get($this->aula())->assertForbidden();
+
+        $admin = User::factory()->create(['estado_cuenta' => 'activa']);
+        $rol = $this->record(Rol::class, ['clave' => 'administrador', 'nombre' => 'Administrador']);
+        $permiso = $this->record(Permiso::class, ['clave' => AdministracionUsuariosService::PERMISO]);
+        $this->record(UsuarioRol::class, ['user_id' => $admin->id, 'rol_id' => $rol->id, 'institucion_id' => $this->institucion->id]);
+        $this->record(RolPermiso::class, ['rol_id' => $rol->id, 'permiso_id' => $permiso->id]);
+        $usuarios = app(AdministracionUsuariosService::class);
+        $usuarios->suspenderAcceso($admin, $this->institucion->id, $this->usuario->id, 'Suspensión temporal.');
+        $this->get($this->aula())->assertForbidden()->assertDontSee('Material privado publicado');
+        $usuarios->revocarRol($admin, $this->institucion->id, $this->usuario->id, 'participante', 'Cambio de funciones.');
+        $usuarios->reactivarAcceso($admin, $this->institucion->id, $this->usuario->id);
+        $this->get($this->aula())->assertForbidden()->assertDontSee('Material privado publicado');
+        $this->get('/mis-cursos')->assertOk()->assertDontSee('Entrar al aula')->assertSee('Estado de inscripción: confirmada');
+        $this->assertDatabaseHas('usuario_rol', ['user_id' => $this->usuario->id, 'institucion_id' => $this->institucion->id]);
     }
 
     public function test_administrador_no_puede_usar_su_rol_para_abrir_inscripcion_ajena(): void

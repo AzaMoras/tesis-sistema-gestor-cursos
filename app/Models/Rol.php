@@ -16,10 +16,13 @@ class Rol extends Model
 
     public function usuarios(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'usuario_rol', 'rol_id', 'user_id')
+        $usuarios = $this->belongsToMany(User::class, 'usuario_rol', 'rol_id', 'user_id')
             ->using(UsuarioRol::class)
             ->withPivot('id', 'institucion_id', 'asignado_por')
             ->withTimestamps();
+        UsuarioRol::filtrarVigentes($usuarios->getQuery());
+
+        return $usuarios;
     }
 
     public function usuariosEnInstitucion(int $institucionId): BelongsToMany
