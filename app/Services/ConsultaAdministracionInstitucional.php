@@ -19,7 +19,7 @@ final class ConsultaAdministracionInstitucional
 
     public const ROLES = [
         'coordinador' => 'Coordinador académico', 'instructor' => 'Instructor', 'participante' => 'Participante',
-        'administrador' => 'Administrador institucional', 'recepcion' => 'Recepción',
+        'administrador' => 'Administrador institucional', Rol::RECEPCION_RETIRADA => 'Recepción',
     ];
 
     public const ACCESOS = ['vigente' => 'Vigente', 'suspendido' => 'Suspendido', 'sin_roles_vigentes' => 'Sin roles vigentes'];
@@ -30,6 +30,7 @@ final class ConsultaAdministracionInstitucional
         'usuarios.rol_revocar' => 'Revocación de rol',
         'usuarios.acceso_suspender' => 'Suspensión de acceso',
         'usuarios.acceso_reactivar' => 'Reactivación de acceso',
+        AdministracionUsuariosService::VALIDACION_INSTRUCTOR => 'Validación de instructor',
     ];
 
     public function listado(int $institucionId, array $filtros): LengthAwarePaginator
@@ -87,6 +88,12 @@ final class ConsultaAdministracionInstitucional
             'participante' => $usuario->participante()->exists(),
             default => true,
         });
+    }
+
+    public function rolesParaRevocar(User $usuario): Collection
+    {
+        return $usuario->asignacionesInstitucionales->reject(fn ($asignacion) => $asignacion->revocada)
+            ->pluck('rol.clave')->intersect(AdministracionUsuariosService::ROLES_GESTIONABLES);
     }
 
     public function historial(int $institucionId, array $filtros): LengthAwarePaginator

@@ -22,6 +22,7 @@ use App\Services\Soporte\ReglasOperacion;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -110,6 +111,18 @@ abstract class ServiceTestCase extends TestCase
         $this->assign($user, $role, $institution);
 
         return $user;
+    }
+
+    protected function recepcionHistorica(User $user, ?Institucion $institution = null): UsuarioRol
+    {
+        // Simula un vínculo anterior al retiro, que la aplicación actual ya no puede crear.
+        $id = DB::table('usuario_rol')->insertGetId([
+            'user_id' => $user->id,
+            'rol_id' => $this->role(Rol::RECEPCION_RETIRADA)->id,
+            'institucion_id' => ($institution ?? $this->institucion)->id,
+        ]);
+
+        return UsuarioRol::query()->findOrFail($id);
     }
 
     protected function participant(?Institucion $institution = null): Participante

@@ -54,7 +54,9 @@
                 </thead>
                 <tbody>
                     @foreach ($usuarios as $usuario)
-                        @php([$estado, $etiquetaAcceso] = $consultaUsuarios->acceso($usuario))
+                        @php
+                            [$estado, $etiquetaAcceso] = $consultaUsuarios->acceso($usuario);
+                        @endphp
                         <tr role="row">
                             <td role="cell" class="panel-celda-identidad">
                                 <strong>{{ $usuario->name }}</strong>
@@ -65,7 +67,14 @@
                                 <span class="panel-columna">Roles</span>
                                 <ul class="panel-roles">
                                     @foreach ($usuario->asignacionesInstitucionales as $asignacion)
-                                        <li>{{ $consultaUsuarios::ROLES[$asignacion->rol->clave] ?? $asignacion->rol->clave }}{{ $asignacion->revocada ? ' (revocado)' : '' }}</li>
+                                        @php
+                                            $sufijoRol = match (true) {
+                                                $asignacion->rol->clave === \App\Models\Rol::RECEPCION_RETIRADA => ' (retirado)',
+                                                $asignacion->revocada => ' (revocado)',
+                                                default => '',
+                                            };
+                                        @endphp
+                                        <li>{{ $consultaUsuarios::ROLES[$asignacion->rol->clave] ?? $asignacion->rol->clave }}{{ $sufijoRol }}</li>
                                     @endforeach
                                 </ul>
                             </td>

@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Rol extends Model
 {
+    public const RECEPCION_RETIRADA = 'recepcion';
+
     protected $table = 'roles';
 
     protected $fillable = [
@@ -35,5 +37,4 @@ class Rol extends Model
         return $this->belongsToMany(Permiso::class, 'rol_permiso', 'rol_id', 'permiso_id')
             ->using(RolPermiso::class);
     }
-
 }

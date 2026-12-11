@@ -32,9 +32,10 @@ contraseña por correo sin servicio de envío configurado.
 ## Roles
 - Administrador: usuarios, asignación de roles/permisos, instituciones y sedes administrativas.
 - Coordinador: cursos, ediciones, grupos, instructores, horarios y recursos virtuales.
-- Recepción: solicitudes de registro, validación de requisitos e inscripciones.
 - Instructor: mentor virtual de grupos asignados, sesiones por enlaces externos, asistencia cuando aplique, evaluación y seguimiento.
 - Participante: consultar cursos, inscribirse cuando se permita, entregar evidencias, presentar exámenes, revisar progreso y constancias.
+
+Recepción quedó retirado en la Issue #42. Sus asignaciones y actuaciones se conservan como historial. Las operaciones pendientes de solicitudes, requisitos e inscripciones conservan las reglas y permisos definidos para cada flujo.
 
 ## Módulos previstos
 1. Portal público: inicio, institución, catálogo, horarios, requisitos, instructores, contacto, aviso de privacidad y captación de prospectos.

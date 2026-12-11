@@ -30,7 +30,7 @@
                             <label class="panel-opcion">
                                 <input type="radio" name="rol" value="{{ $rol }}" required @checked(old('rol') === $rol)>
                                 <span><strong>{{ \App\Services\ConsultaAdministracionInstitucional::ROLES[$rol] }}</strong>
-                                    <small>{{ $rol === 'instructor' ? 'Perfil docente pendiente de validación institucional.' : 'Gestión de la operación académica según sus permisos.' }}</small></span>
+                                    <small>{{ $rol === 'instructor' ? 'Al confirmar el alta, validas el perfil docente en esta institución.' : 'Gestión de la operación académica según sus permisos.' }}</small></span>
                             </label>
                         @endforeach
                     </div>

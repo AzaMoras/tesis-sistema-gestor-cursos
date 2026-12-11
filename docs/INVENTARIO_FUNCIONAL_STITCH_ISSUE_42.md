@@ -16,13 +16,16 @@ tales y omite indicadores que el sistema todavía no calcula.
 | Detalle de cuenta | Consultar nombre, correo, estado global y rol(es) en la institución. Ver estado y fechas del acceso, rol vigente o revocado, y registro de cambios. Asignar, revocar, suspender o reactivar según corresponda. | No tiene acceso al detalle administrativo. Puede consultar los datos docentes requeridos por sus operaciones académicas autorizadas. |
 | Alta de personal | Registrar Coordinador o Instructor en desarrollo. Mostrar la explicación de recuperación de primera contraseña. En producción, omitir la acción mientras falte la invitación aprobada. | No disponible. |
 | Historial administrativo | Consultar operaciones de la institución con fecha, actor, acción, cuenta o asignación y transición cuando esté registrada. Mostrar el motivo según autorización. | No disponible. |
-| Validación de perfil de instructor | Diseñar el detalle y los estados «Pendiente» y «Validado». La acción «Validar en esta institución» queda sujeta a la coordinación técnica descrita abajo. | Consultar elegibilidad para la asignación académica según #24. La revisión de identidad docente corresponde al Administrador. |
+| Validación de perfil de instructor | Confirmar el alta o la asignación expresa del rol Instructor valida el perfil en la institución y registra la aprobación en el historial. | Consultar la elegibilidad para la asignación académica cuando se integre la #24. |
 
 El detalle de cuenta muestra nombre, correo y estado global en solo lectura.
 La contraseña y la verificación global quedan fuera de los formularios
 administrativos. La matriz de permisos puede consultarse como referencia de
 responsabilidades, con las operaciones de edición del catálogo global reservadas
-fuera de este flujo. El historial conserva referencias antiguas a Recepción.
+fuera de este flujo. El directorio identifica a Recepción como rol retirado y el
+historial conserva sus referencias. Se omite de los formularios, filtros por
+rol y navegación. El vínculo histórico no impide administrar los demás roles
+que ya estén dentro del alcance institucional.
 
 ## Formularios
 
@@ -41,7 +44,7 @@ resuelven en el servidor a partir de la ruta y de la sesión.
 | Suspender acceso institucional | `motivo`, texto requerido, máximo 4000 caracteres. `confirmacion`, casilla requerida. |
 | Reactivar acceso institucional | `confirmacion`, casilla requerida. Mostrar el estado de los roles revocados antes de confirmar. |
 | Filtrar historial | `accion`, opcional, de las operaciones administrativas registradas. `desde` y `hasta`, fechas opcionales con intervalo válido. `page`, entero positivo. |
-| Validar perfil docente | El diseño propone solo `confirmacion`, cuando se acuerde el contrato con #24. La cuenta, el perfil, la institución y el responsable proceden del servidor. |
+| Validar perfil docente | Usa `confirmacion` del alta o la asignación. La cuenta, el perfil, la institución y el responsable proceden del servidor. |
 
 ## Estados y restricciones
 
@@ -58,9 +61,9 @@ resuelven en el servidor a partir de la ruta y de la sesión.
 - **Cuenta protegida.** El Administrador no puede modificar su propio acceso ni
   gestionar cuentas con roles fuera de su alcance institucional. Un perfil
   existente en otra institución no es una opción para vincular por correo.
-- **Instructor pendiente o validado.** La elegibilidad se mostrará por
-  institución tras acordar la implementación de la #24. Una validación vigente
-  es una condición distinta del rol, el permiso y la asignación al grupo.
+- **Instructor pendiente o validado.** El perfil conserva esos estados. El
+  historial identifica la institución que aprobó el perfil. La validación,
+  el rol vigente, el permiso y la asignación al grupo son controles distintos.
 
 Incluye estados vacío, sin resultados, error de validación y confirmación de
 éxito. Si la autorización cambia mientras la pantalla está abierta, conserva un
@@ -109,15 +112,19 @@ las referencias consultadas. El código disponible guarda el perfil y su estado
 actual de forma global en `instructores`, y la asignación en `grupo_instructor`.
 [Decisión de Aza en la Issue #24](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/issues/24#issuecomment-7488979663)
 
-Propuesta para acordar con Esme: conservar el perfil global y registrar la
-validación operativa en una relación con clave única `institucion_id` e
-`instructor_id`, estado, fecha y responsable. Auditar cada transición en la
-bitácora y tratar la ausencia de validación institucional como pendiente.
-Conservar los valores históricos del perfil sin convertirlos en
-aprobaciones de otras instituciones. El selector y la acción de asignación
-deberían exigir en servidor un rol Instructor vigente, validación vigente en la
-institución del grupo y el permiso de la operación. Para sesiones y asistencias,
-comprobar también la asignación vigente al grupo cuando corresponda. El
-Administrador valida en su institución. El Coordinador usa esa elegibilidad en
-la operación académica autorizada. La entidad y la transición deben acordarse
-con Esme antes de cambiar su lógica o crear una migración.
+La Issue #42 reutiliza `instructores.estado_validacion` y
+`instructores.validado_por` para el perfil global. La aprobación institucional
+queda en `bitacora` como `usuarios.instructor_validar`, con
+`entidad = instructores`, `registro_id` del perfil, `institucion_id`,
+`usuario_id` del Administrador y `fecha_accion` en UTC. El evento incluye el
+ID de la asignación del rol, identifica a la cuenta docente y conserva la
+transición del perfil. La asignación, el perfil y la bitácora se escriben en
+una transacción. Las confirmaciones repetidas conservan las aprobaciones previas.
+
+Para integrar la #24, el selector y la escritura de asignaciones deben cruzar
+la aprobación de la institución del grupo con el rol Instructor vigente y el
+permiso de la operación. Un perfil global validado sin evento en esa institución
+conserva su historia y no acredita una aprobación local. Los flujos de sesiones
+y asistencias también deben comprobar la asignación vigente al grupo cuando
+corresponda. La #42 conserva las comprobaciones académicas actuales y el
+esquema de grupos y sesiones.

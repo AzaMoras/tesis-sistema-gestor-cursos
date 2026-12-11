@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Bitacora;
 use App\Models\Inactivo;
 use App\Models\Permiso;
+use App\Models\User;
 use App\Services\AdministracionUsuariosService;
 use Illuminate\Auth\Access\AuthorizationException;
 use RuntimeException;
@@ -77,6 +78,10 @@ class HabilitarGestionUsuariosTest extends ServiceTestCase
         $this->artisan(self::COMANDO, $this->opciones(['--institucion' => $this->otraInstitucion->id]))->assertFailed();
         $coordinador = $this->userWithRole('coordinador');
         $this->artisan(self::COMANDO, $this->opciones(['--usuario' => $coordinador->id]))->assertFailed();
+        $recepcion = User::factory()->create(['estado_cuenta' => 'activa']);
+        $historico = $this->recepcionHistorica($recepcion);
+        $this->artisan(self::COMANDO, $this->opciones(['--usuario' => $recepcion->id]))->assertFailed();
+        $this->assertModelExists($historico);
         $this->record(Inactivo::class, ['entidad' => Inactivo::ACCESO_INSTITUCIONAL, 'institucion_id' => $this->institucion->id,
             'registro_id' => $this->admin->id, 'desactivado_por' => $this->participante->user_id, 'motivo' => 'Prueba']);
         $this->artisan(self::COMANDO, $this->opciones())->assertFailed();

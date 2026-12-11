@@ -80,8 +80,9 @@ final class GestionUsuariosController extends Controller
         $accion = $request->route('accion');
         $roles = match ($accion) {
             'asignar' => $this->consulta->rolesParaAsignar($usuario),
-            'revocar' => $usuario->asignacionesInstitucionales->reject(fn ($rol) => $rol->revocada)->pluck('rol.clave'),
-            'reactivar' => $usuario->asignacionesInstitucionales->filter(fn ($rol) => $rol->revocada)->pluck('rol.clave'),
+            'revocar' => $this->consulta->rolesParaRevocar($usuario),
+            'reactivar' => $usuario->asignacionesInstitucionales->filter(fn ($rol) => $rol->revocada)
+                ->pluck('rol.clave')->intersect(AdministracionUsuariosService::ROLES_GESTIONABLES),
             default => collect(),
         };
         $disponible = match ($accion) {

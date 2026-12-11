@@ -9,7 +9,12 @@
             <div><dt>Institución</dt><dd>{{ $institucion->nombre }}</dd></div>
         </dl>
         @if ($disponible)
-            <p id="efecto-operacion" class="gestion-aviso">{{ $efecto }}</p>
+            <p id="efecto-operacion" class="gestion-aviso">
+                {{ $efecto }}
+                @if ($accion === 'asignar' && $roles->contains('instructor'))
+                    Al confirmar el rol Instructor, validas su perfil docente en esta institución.
+                @endif
+            </p>
             @if ($accion === 'reactivar' && $roles->isNotEmpty())
                 <p><strong>Roles que seguirán revocados</strong></p>
                 <ul>

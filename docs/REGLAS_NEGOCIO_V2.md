@@ -53,6 +53,7 @@
 - **RN-INS-03:** programar clases en vivo por enlace a proveedor externo, no implementar motor de videollamadas propio. Definir fecha, zona horaria, anfitrión, enlace y política de grabación.
 - **RN-INS-04:** instructor revisa entregas humanas, da retroalimentación y atiende dudas. La institución define si asistencia es requisito de aprobación.
 - **RN-INS-05:** cambios que alteren una evaluación o un curso publicado deben quedar auditados y seguir límites de edición/versión.
+- **RN-INS-06:** un Administrador con `usuarios.gestionar` valida el perfil docente en su institución al confirmar el alta o la asignación expresa del rol Instructor. La primera validación cambia el perfil de `pendiente` a `validado` y registra `validado_por`. La bitácora registra institución, responsable y fecha UTC en la misma transacción. Una aprobación posterior en otra institución deja intacta la validación histórica del perfil. La validación docente no verifica el correo ni concede roles, permisos o grupos en otros contextos.
 
 ## Versiones, constancias y privacidad
 
@@ -60,6 +61,7 @@
 - **RN-CON-01:** emitir **constancias internas** con folio único y verificación solo tras comprobar criterios definitivos. No se anuncian como reconocimiento oficial.
 - **RN-PRIV-01:** almacenar la mínima información necesaria, separar evidencias privadas de contenido público, restringir su acceso y definir retención/borrado conforme a políticas.
 - **RN-AUD-01:** registrar cambios de roles, criterios de acreditación, prórrogas, resultados manuales y políticas relevantes.
+- **RN-AUD-02:** conservar las asignaciones, permisos vinculados y registros históricos de Recepción. El rol retirado no otorga pertenencia, permisos ni acceso operativo, y no admite nuevas asignaciones. La reactivación institucional conserva este retiro y los demás roles legítimos se rigen por sus propias asignaciones.
 
 ## Casos pendientes de política institucional (no bloquean definición de esquema)
 

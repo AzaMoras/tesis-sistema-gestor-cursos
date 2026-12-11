@@ -7,7 +7,6 @@ use App\Http\Middleware\CuentaActivaMiddleware;
 use App\Http\Middleware\InstructorMiddleware;
 use App\Http\Middleware\ParticipanteMiddleware;
 use App\Http\Middleware\PermisoMiddleware;
-use App\Http\Middleware\RecepcionMiddleware;
 use App\Http\Middleware\RolMiddleware;
 use App\Http\Middleware\VerificarCorreoSiHabilitado;
 use Illuminate\Foundation\Application;
@@ -29,7 +28,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'rol' => RolMiddleware::class,
             'administrador' => AdministradorMiddleware::class,
             'coordinador' => CoordinadorMiddleware::class,
-            'recepcion' => RecepcionMiddleware::class,
             'instructor' => InstructorMiddleware::class,
             'participante' => ParticipanteMiddleware::class,
             'permiso' => PermisoMiddleware::class,

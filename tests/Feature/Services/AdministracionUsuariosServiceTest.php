@@ -4,6 +4,7 @@ namespace Tests\Feature\Services;
 
 use App\Models\Bitacora;
 use App\Models\Inactivo;
+use App\Models\Instructor;
 use App\Models\User;
 use App\Models\UsuarioRol;
 use App\Services\AdministracionUsuariosService;
@@ -49,16 +50,85 @@ class AdministracionUsuariosServiceTest extends ServiceTestCase
         self::assertNull($coordinador->participante);
         self::assertNull($coordinador->instructor);
         self::assertSame('Biología', $instructor->instructor->especialidad);
-        self::assertSame('pendiente', $instructor->instructor->estado_validacion);
-        self::assertNull($instructor->instructor->validado_por);
+        self::assertSame('validado', $instructor->instructor->estado_validacion);
+        self::assertSame($this->admin->id, $instructor->instructor->validado_por);
+        self::assertNull($instructor->email_verified_at);
         self::assertSame(['coordinador'], $coordinador->rolesEnInstitucion($this->institucion->id)->pluck('clave')->all());
         self::assertFalse($instructor->rolesEnInstitucion($this->otraInstitucion->id)->exists());
         $auditoria = Bitacora::where('registro_id', $coordinador->id)->sole();
         self::assertSame('usuarios.crear_personal', $auditoria->accion);
         self::assertSame($this->admin->id, $auditoria->usuario_id);
         self::assertSame(['rol', 'asignacion_id'], array_keys($auditoria->detalles_json));
+        $validacion = Bitacora::where('accion', AdministracionUsuariosService::VALIDACION_INSTRUCTOR)->sole();
+        self::assertSame('instructores', $validacion->entidad);
+        self::assertSame($instructor->instructor->id, $validacion->registro_id);
+        self::assertSame($this->admin->id, $validacion->usuario_id);
+        self::assertSame($this->institucion->id, $validacion->institucion_id);
+        self::assertTrue($validacion->fecha_accion->equalTo(now()));
+        self::assertSame('pendiente', $validacion->detalles_json['estado_perfil_anterior']);
+        self::assertSame('validado', $validacion->detalles_json['estado_perfil_nuevo']);
         $this->assertDatabaseCount('permisos', 1);
         $this->assertDatabaseCount('rol_permiso', 1);
+    }
+
+    public function test_la_asignacion_valida_su_institucion_y_conserva_la_aprobacion_previa_del_perfil(): void
+    {
+        $this->autorizarAdmin();
+        $this->role('instructor');
+        $usuario = $this->participante->usuario;
+        $usuario->forceFill(['email_verified_at' => null])->save();
+        $perfil = $this->record(Instructor::class, ['user_id' => $usuario->id, 'especialidad' => 'Biología']);
+        $this->assign($usuario, 'participante', $this->otraInstitucion);
+        $otroAdmin = $this->userWithRole('administrador', $this->otraInstitucion);
+        self::assertSame('pendiente', $perfil->fresh()->estado_validacion);
+
+        $asignacion = $this->usuarios->asignarRol($this->admin, $this->institucion->id, $usuario->id, 'instructor');
+        $this->usuarios->asignarRol($this->admin, $this->institucion->id, $usuario->id, 'instructor');
+        $validaciones = Bitacora::query()->where('accion', AdministracionUsuariosService::VALIDACION_INSTRUCTOR);
+        $primera = (clone $validaciones)->sole();
+        self::assertSame($asignacion->id, $primera->detalles_json['asignacion_id']);
+        self::assertSame($this->institucion->id, $primera->institucion_id);
+        self::assertFalse($usuario->rolesEnInstitucion($this->otraInstitucion->id)->where('roles.clave', 'instructor')->exists());
+        $this->rejects(fn () => app(AutorizacionInstitucional::class)->exigirGrupoInstructor($usuario, $this->institucion->id, $this->grupo), AuthorizationException::class);
+        $this->rejects(fn () => $this->usuarios->asignarRol($this->admin, $this->otraInstitucion->id, $usuario->id, 'instructor'), AuthorizationException::class);
+
+        $historico = $perfil->fresh()->getRawOriginal();
+        $this->travel(1)->hour();
+        $this->usuarios->asignarRol($otroAdmin, $this->otraInstitucion->id, $usuario->id, 'instructor');
+        $segunda = (clone $validaciones)->where('institucion_id', $this->otraInstitucion->id)->sole();
+        self::assertSame($otroAdmin->id, $segunda->usuario_id);
+        self::assertTrue($segunda->fecha_accion->greaterThan($primera->fecha_accion));
+        self::assertSame($historico, $perfil->fresh()->getRawOriginal());
+        self::assertSame($primera->getRawOriginal(), $primera->fresh()->getRawOriginal());
+        self::assertNull($usuario->fresh()->email_verified_at);
+        self::assertFalse($perfil->grupos()->exists());
+        self::assertFalse($usuario->permisosEnInstitucion($this->institucion->id)->exists());
+
+        $this->usuarios->revocarRol($this->admin, $this->institucion->id, $usuario->id, 'instructor', 'Cambio de funciones.');
+        $this->usuarios->asignarRol($this->admin, $this->institucion->id, $usuario->id, 'instructor');
+        self::assertSame(2, $validaciones->count());
+    }
+
+    public function test_fallo_al_auditar_validacion_revierte_el_alta_y_la_asignacion_explicita(): void
+    {
+        $this->autorizarAdmin();
+        $this->role('instructor');
+        $usuario = $this->participante->usuario;
+        $perfil = $this->record(Instructor::class, ['user_id' => $usuario->id, 'especialidad' => 'Biología']);
+        Event::listen('eloquent.creating: '.Bitacora::class, static function (Bitacora $evento): void {
+            if ($evento->accion === AdministracionUsuariosService::VALIDACION_INSTRUCTOR) {
+                throw new RuntimeException('Fallo al auditar la validación.');
+            }
+        });
+
+        $this->rejects(fn () => $this->usuarios->crearPersonal($this->admin, $this->institucion->id, 'Cuenta', 'no-creada@example.test', 'instructor', 'Historia'), RuntimeException::class);
+        $this->rejects(fn () => $this->usuarios->asignarRol($this->admin, $this->institucion->id, $usuario->id, 'instructor'), RuntimeException::class);
+        $this->assertDatabaseMissing('users', ['email' => 'no-creada@example.test']);
+        $this->assertDatabaseCount('usuario_rol', 2);
+        $this->assertDatabaseCount('instructores', 1);
+        $this->assertDatabaseCount('bitacora', 0);
+        self::assertSame('pendiente', $perfil->fresh()->estado_validacion);
+        self::assertNull($perfil->fresh()->validado_por);
     }
 
     public function test_rechaza_correo_existente_historico_y_cuentas_fuera_de_su_institucion(): void

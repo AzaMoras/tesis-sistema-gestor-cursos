@@ -27,13 +27,20 @@
                 </div>
                 <ul class="panel-detalle-lista">
                     @foreach ($usuario->asignacionesInstitucionales as $asignacion)
+                        @php
+                            [$estadoRol, $etiquetaRol] = match (true) {
+                                $asignacion->rol->clave === \App\Models\Rol::RECEPCION_RETIRADA => ['retirado', 'Retirado'],
+                                $asignacion->revocada => ['revocado', 'Revocado'],
+                                default => ['activa', 'Asignado'],
+                            };
+                        @endphp
                         <li>
                             <strong>{{ $consultaUsuarios::ROLES[$asignacion->rol->clave] ?? $asignacion->rol->clave }}</strong>
-                            <span class="gestion-estado" data-estado="{{ $asignacion->revocada ? 'revocado' : 'activa' }}">{{ $asignacion->revocada ? 'Revocado' : 'Asignado' }}</span>
+                            <span class="gestion-estado" data-estado="{{ $estadoRol }}">{{ $etiquetaRol }}</span>
                         </li>
                     @endforeach
                 </ul>
-                @if ($gestionable && $usuario->asignacionesInstitucionales->contains(fn ($asignacion) => ! $asignacion->revocada))
+                @if ($gestionable && $consultaUsuarios->rolesParaRevocar($usuario)->isNotEmpty())
                     <a class="btn btn-outline" href="{{ route('gestion.usuarios.confirmar', [$institucion, $usuario, 'revocar']) }}">Revocar rol</a>
                 @endif
             </section>

@@ -17,7 +17,7 @@ class CuentaController extends Controller
 
         if ($participante) {
             $roles = $usuario->roles()->pluck('roles.clave');
-            $esPersonal = $roles->intersect(['administrador', 'coordinador', 'recepcion', 'instructor'])->isNotEmpty();
+            $esPersonal = $roles->intersect(['administrador', 'coordinador', 'instructor'])->isNotEmpty();
             $mostrarMisCursos = ! $esPersonal
                 || $roles->contains('participante')
                 || $participante->inscripciones()->exists();

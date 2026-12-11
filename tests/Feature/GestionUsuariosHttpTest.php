@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Bitacora;
 use App\Models\Inactivo;
+use App\Models\Instructor;
 use App\Models\User;
 use App\Services\AdministracionUsuariosService;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -78,19 +79,43 @@ class GestionUsuariosHttpTest extends ServiceTestCase
         $this->role('coordinador');
         $url = $this->ruta('usuarios.store');
         $datos = ['nombre' => 'Instructor Nuevo', 'correo' => ' DOCENTE@EXAMPLE.TEST ', 'rol' => 'instructor'];
-        $this->get($this->ruta('usuarios.create'))->assertOk()->assertSee('name="confirmacion"', false)->assertDontSee('name="password"', false);
+        $this->get($this->ruta('usuarios.create'))->assertOk()->assertSee('name="confirmacion"', false)
+            ->assertSee('validas el perfil docente en esta institución')->assertDontSee('name="password"', false);
         $this->postJson($url, $datos)->assertUnprocessable()->assertJsonValidationErrors(['confirmacion', 'especialidad']);
         $this->postJson($url, $datos + ['confirmacion' => '1', 'especialidad' => 'Sistemas', 'institucion_id' => $this->otraInstitucion->id, 'estado_cuenta' => 'activa'])
             ->assertUnprocessable()->assertJsonValidationErrors('solicitud');
         $this->post($url, $datos + ['confirmacion' => '1', 'especialidad' => 'Sistemas'])->assertRedirect();
         $docente = User::where('email', 'docente@example.test')->sole();
         $this->get($this->ruta('usuarios.show', $docente->id))->assertOk()->assertSee('Instructor Nuevo')->assertSee('Solo lectura');
-        self::assertSame('pendiente', $docente->instructor->estado_validacion);
+        self::assertSame('validado', $docente->instructor->estado_validacion);
+        self::assertNull($docente->email_verified_at);
         self::assertSame('Sistemas', $docente->instructor->especialidad);
         self::assertFalse($docente->rolesEnInstitucion($this->otraInstitucion->id)->exists());
         $this->postJson($url, $datos + ['confirmacion' => '1', 'especialidad' => 'Sistemas'])->assertUnprocessable()->assertJsonValidationErrors('correo');
         $this->post($url, ['nombre' => 'Enlace académico', 'correo' => 'coord@example.test', 'rol' => 'coordinador', 'confirmacion' => '1'])->assertRedirect();
         $this->assertDatabaseHas('users', ['email' => 'coord@example.test']);
+    }
+
+    public function test_la_confirmacion_docente_es_explicita_y_el_historial_filtra_por_institucion(): void
+    {
+        $this->administrador();
+        $this->role('instructor');
+        $usuario = $this->participante->usuario;
+        $perfil = $this->record(Instructor::class, ['user_id' => $usuario->id, 'especialidad' => 'Historia']);
+        $url = $this->accion($usuario, 'asignar');
+        $this->get($url)->assertOk()->assertSee('Al confirmar el rol Instructor, validas su perfil docente en esta institución.');
+        $this->postJson($url, ['rol' => 'instructor'])->assertUnprocessable()->assertJsonValidationErrors('confirmacion');
+        self::assertSame('pendiente', $perfil->fresh()->estado_validacion);
+        $this->post($url, ['rol' => 'instructor', 'confirmacion' => '1'])->assertRedirect();
+        self::assertSame('validado', $perfil->fresh()->estado_validacion);
+        self::assertSame($this->admin->id, $perfil->fresh()->validado_por);
+
+        $filtro = '?accion='.AdministracionUsuariosService::VALIDACION_INSTRUCTOR;
+        $this->get($this->ruta('historial').$filtro)->assertOk()
+            ->assertSee('Validación de instructor')->assertSee($usuario->name)->assertSee($this->admin->name);
+        $externo = $this->userWithRole('administrador', $this->otraInstitucion);
+        $this->actingAs($externo)->get(route('gestion.historial', $this->otraInstitucion).$filtro)->assertOk()
+            ->assertSee('Sin operaciones que coincidan')->assertDontSee($usuario->name);
     }
 
     public function test_produccion_oculta_el_alta_y_el_get_directo_esta_protegido(): void

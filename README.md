@@ -18,14 +18,15 @@ Las páginas de error y las respuestas JSON de error tienen cobertura en las pru
 
 ## Roles y acceso
 
-| Rol vigente | Alcance |
+| Rol | Acceso y permisos |
 | --- | --- |
-| Administrador | Gestiona oferta y contenido en instituciones autorizadas cuando tiene `cursos.gestionar`. La guía de inicialización cubre la preparación controlada de un administrador local. |
-| Coordinador | Gestiona oferta y contenido de su institución con el mismo permiso y los controles de cuenta, institución y recurso. |
-| Instructor | Rol institucional previsto para acompañar a grupos asignados. La evaluación manual tiene controles en el servicio, con interfaz de trabajo del instructor pendiente. |
-| Participante | Consulta catálogo, se inscribe en oferta gratuita elegible y abre sus propios cursos. El perfil nace en el registro público y la inscripción gratuita lo vincula a la institución si el rol global `participante` ya está preparado. |
+| Administrador | `usuarios.gestionar` habilita cuentas, roles, accesos e historial institucional. Se concede mediante el procedimiento controlado del Bloque 01. `cursos.gestionar` habilita oferta y contenido. Para gestionar inscripciones por grupo en la interfaz también requiere `inscripciones.gestionar`. |
+| Coordinador | `cursos.gestionar` habilita oferta y contenido. Para gestionar inscripciones por grupo en la interfaz también requiere `inscripciones.gestionar`. La administración de cuentas exige el rol Administrador. |
+| Instructor | Acompaña a grupos asignados. La evaluación manual exige permisos y comprobación del grupo en el servicio. La interfaz de trabajo del instructor está pendiente. |
+| Participante | Consulta catálogo, se inscribe en oferta gratuita elegible y abre sus propios cursos. El perfil nace en el registro público. La inscripción gratuita lo vincula a la institución si el rol global `participante` ya está preparado. |
+| Recepción (retirado) | Sin acceso operativo ni permisos efectivos. Conservado para consulta de asignaciones, bitácoras y registros relacionados. |
 
-La autorización se comprueba en el servidor según la acción, con controles de autenticación, cuenta activa, rol, permiso, institución y propiedad. El código conserva referencias históricas a `recepcion` en middleware, en el prototipo privado y en la detección de personal de Mi cuenta. Su revisión queda pendiente.
+La autorización se comprueba en el servidor según la acción, con controles de autenticación, cuenta activa, rol, permiso, institución y propiedad. El Bloque 03 de la Issue #42 excluye `recepcion` de las consultas de acceso efectivo, incluso en sesiones existentes y si se conservan antiguos vínculos con permisos. Las cuentas con otros roles mantienen sus accesos autorizados. Las cuentas con solo el vínculo histórico conservan el acceso a Mi cuenta mientras estén activas y se muestran en el directorio institucional como cuentas sin roles vigentes o suspendidas, según corresponda. El retiro no requiere migrar ni modificar datos y no reasigna roles.
 
 ## Arquitectura y requisitos
 

@@ -16,7 +16,7 @@ class RolMiddleware extends AccesoMiddleware
     {
         [$usuario, $institucion] = $this->contexto($request);
 
-        // En los cinco middleware concretos el rol es fijo y no se puede sustituir.
+        // En los middleware concretos el rol es fijo y no se puede sustituir.
         $requeridos = static::ROLES !== [] ? static::ROLES : array_values(array_unique($roles));
 
         if ($requeridos === [] || ! $usuario->rolesEnInstitucion($institucion->getKey())

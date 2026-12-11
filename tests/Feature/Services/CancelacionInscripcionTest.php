@@ -83,7 +83,7 @@ class CancelacionInscripcionTest extends ServiceTestCase
         $inscripcion = $this->enrollment();
         $otro = $this->participant();
         $externo = $this->userWithRole('administrador', $this->otraInstitucion);
-        $privilegioAjeno = $this->userWithRole('recepcion');
+        $privilegioAjeno = $this->userWithRole('coordinador');
         $this->grant($externo, 'inscripciones.gestionar', $this->otraInstitucion);
         $this->assign($privilegioAjeno, 'administrador', $this->otraInstitucion);
 

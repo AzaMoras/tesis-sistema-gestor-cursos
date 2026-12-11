@@ -14,10 +14,10 @@ Route::prefix('_demo-tesis')->group(function (): void {
             ->whereNumber('institucion')
             ->middleware(['verified', 'participante']);
 
-        // El portal de gestión es compartido: los cuatro roles son alternativas.
+        // El portal de gestión es compartido: basta uno de los roles de personal vigentes.
         // Las futuras acciones deben añadir permiso:<clave> según permisos.clave.
         Route::view('/privado/{institucion?}', 'tesis.privado.inicio')
             ->whereNumber('institucion')
-            ->middleware('rol:administrador,coordinador,recepcion,instructor');
+            ->middleware('rol:administrador,coordinador,instructor');
     });
 });

@@ -234,7 +234,7 @@ class AutenticacionTest extends ServiceTestCase
 
     public function test_roles_de_personal_son_institucionales(): void
     {
-        foreach (['administrador', 'coordinador', 'recepcion', 'instructor'] as $role) {
+        foreach (['administrador', 'coordinador', 'instructor'] as $role) {
             $user = $this->userWithRole($role);
             $this->login($user)->assertRedirect('/mi-cuenta');
             $this->get('/_demo-tesis/privado/'.$this->institucion->id)->assertOk();

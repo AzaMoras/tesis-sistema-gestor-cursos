@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Bitacora;
 use App\Models\Inactivo;
 use App\Models\Institucion;
+use App\Models\Instructor;
 use App\Models\Rol;
 use App\Models\User;
 use App\Models\UsuarioRol;
@@ -22,6 +24,8 @@ use Illuminate\Validation\ValidationException;
 final class AdministracionUsuariosService
 {
     public const PERMISO = 'usuarios.gestionar';
+
+    public const VALIDACION_INSTRUCTOR = 'usuarios.instructor_validar';
 
     public const ROLES_DE_PERSONAL = ['coordinador', 'instructor'];
 
@@ -50,6 +54,8 @@ final class AdministracionUsuariosService
 
     public function puedeGestionarCuenta(User $actor, User $usuario, array $rolesVinculados): bool
     {
+        $rolesVinculados = array_diff($rolesVinculados, [Rol::RECEPCION_RETIRADA]);
+
         return ! $usuario->trashed() && ! $actor->is($usuario)
             && $rolesVinculados !== [] && array_diff($rolesVinculados, self::ROLES_GESTIONABLES) === [];
     }
@@ -84,14 +90,14 @@ final class AdministracionUsuariosService
                 }
 
                 $usuario = $this->crearCuentaParaRecuperacionLocal($datos['nombre'], $datos['correo']);
-                if ($claveRol === 'instructor') {
-                    // El perfil nuevo nace pendiente por defecto en el esquema.
-                    $usuario->instructor()->create(['especialidad' => $datos['especialidad']]);
-                }
                 $asignacion = $this->crearAsignacion($usuario, $actor, $institucionId, $rol);
                 $this->auditoria->registrar($actor, $institucionId, 'usuarios.crear_personal', $usuario, [
                     'rol' => $rol->clave, 'asignacion_id' => $asignacion->id,
                 ]);
+                if ($claveRol === 'instructor') {
+                    $instructor = $usuario->instructor()->make(['especialidad' => $datos['especialidad']]);
+                    $this->validarInstructor($actor, $asignacion, $instructor);
+                }
 
                 return $usuario;
             }, 3);
@@ -119,7 +125,8 @@ final class AdministracionUsuariosService
     {
         return $this->gestionarUsuario($actor, $institucionId, $usuarioId, function (User $actor, User $usuario) use ($institucionId, $claveRol): UsuarioRol {
             $rol = $this->rolGestionable($claveRol);
-            if (($claveRol === 'instructor' && ! $usuario->instructor()->exists())
+            $instructor = $claveRol === 'instructor' ? $usuario->instructor()->lockForUpdate()->first() : null;
+            if (($claveRol === 'instructor' && $instructor === null)
                 || ($claveRol === 'participante' && ! $usuario->participante()->exists())) {
                 throw ValidationException::withMessages(['rol' => 'El rol requiere un perfil del usuario previamente registrado.']);
             }
@@ -134,6 +141,9 @@ final class AdministracionUsuariosService
                 $this->auditoria->registrar($actor, $institucionId, 'usuarios.rol_asignar', $asignacion, [
                     'usuario_id' => $usuario->id, 'rol' => $rol->clave, 'revocacion_restaurada_id' => $revocacion?->id,
                 ]);
+            }
+            if ($instructor !== null) {
+                $this->validarInstructor($actor, $asignacion, $instructor);
             }
 
             return $asignacion;
@@ -231,6 +241,26 @@ final class AdministracionUsuariosService
         ])->save();
 
         return $asignacion;
+    }
+
+    private function validarInstructor(User $actor, UsuarioRol $asignacion, Instructor $instructor): void
+    {
+        $estadoAnterior = $instructor->exists ? $instructor->estado_validacion : 'pendiente';
+        if ($estadoAnterior === 'pendiente') {
+            $instructor->forceFill(['estado_validacion' => 'validado', 'validado_por' => $actor->id])->saveOrFail();
+        } elseif ($estadoAnterior !== 'validado') {
+            throw ValidationException::withMessages(['rol' => 'El estado del perfil de instructor no permite validarlo.']);
+        } elseif (Bitacora::query()->where('entidad', $instructor->getTable())->where('registro_id', $instructor->id)
+            ->where('institucion_id', $asignacion->institucion_id)->where('accion', self::VALIDACION_INSTRUCTOR)
+            ->lockForUpdate()->first(['id'])) {
+            return;
+        }
+
+        // El perfil es global. La bitácora identifica la institución y fecha de cada aprobación.
+        $this->auditoria->registrar($actor, $asignacion->institucion_id, self::VALIDACION_INSTRUCTOR, $instructor, [
+            'usuario_id' => $instructor->user_id, 'rol' => 'instructor', 'asignacion_id' => $asignacion->id,
+            'estado_perfil_anterior' => $estadoAnterior, 'estado_perfil_nuevo' => 'validado',
+        ]);
     }
 
     private function registrarBaja(User $actor, int $institucionId, string $entidad, int $registroId, string $motivo): Inactivo
