@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
 class UsuarioRol extends Pivot
@@ -31,6 +32,11 @@ class UsuarioRol extends Pivot
     {
         return Inactivo::query()->vigentes(Inactivo::ASIGNACION_DE_ROL)
             ->where('institucion_id', $this->institucion_id)->where('registro_id', $this->id);
+    }
+
+    public function revocaciones(): HasMany
+    {
+        return $this->hasMany(Inactivo::class, 'registro_id')->where('entidad', Inactivo::ASIGNACION_DE_ROL);
     }
 
     public function usuario(): BelongsTo

@@ -35,12 +35,23 @@ final class AdministracionUsuariosService
     public function autorizar(User $actor, int $institucionId): User
     {
         $usuario = $this->acceso->usuario($actor, $institucionId);
-        if (! $usuario->rolesEnInstitucion($institucionId)->where('roles.clave', 'administrador')
-            ->whereHas('permisos', fn (Builder $permisos) => $permisos->where('permisos.clave', self::PERMISO))->exists()) {
+        if (! $this->tienePermisoAdministrativo($usuario, $institucionId)) {
             throw new AuthorizationException('Se requiere el rol Administrador con el permiso de gestionar usuarios en esta institución.');
         }
 
         return $usuario;
+    }
+
+    public function tienePermisoAdministrativo(User $usuario, int $institucionId): bool
+    {
+        return $usuario->rolesEnInstitucion($institucionId)->where('roles.clave', 'administrador')
+            ->whereHas('permisos', fn (Builder $permisos) => $permisos->where('permisos.clave', self::PERMISO))->exists();
+    }
+
+    public function puedeGestionarCuenta(User $actor, User $usuario, array $rolesVinculados): bool
+    {
+        return ! $usuario->trashed() && ! $actor->is($usuario)
+            && $rolesVinculados !== [] && array_diff($rolesVinculados, self::ROLES_GESTIONABLES) === [];
     }
 
     public function altaPersonalDisponible(): bool
@@ -178,7 +189,7 @@ final class AdministracionUsuariosService
                 ->lockForUpdate()->findOrFail($usuarioId);
             $asignaciones = $this->asignaciones($institucionId, $usuario->id)->lockForUpdate()->get(['rol_id']);
             $roles = Rol::query()->whereIn('id', $asignaciones->pluck('rol_id'))->pluck('clave');
-            if ($roles->isEmpty() || $roles->diff(self::ROLES_GESTIONABLES)->isNotEmpty()) {
+            if (! $this->puedeGestionarCuenta($actor, $usuario, $roles->all())) {
                 throw new AuthorizationException('Esta cuenta tiene roles fuera del alcance de la administración institucional.');
             }
 

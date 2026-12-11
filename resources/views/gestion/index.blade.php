@@ -15,7 +15,7 @@
         <button type="submit" class="btn btn-outline">Filtrar</button>
         <a class="btn btn-outline btn-limpiar" href="{{ route('gestion.'.$tipo.'.index', $institucion->id) }}"><x-icon name="broom" :size="18" />Limpiar</a>
     </form>
-    <ul class="gestion-lista">
+    <ul class="gestion-lista" @if ($tipo === 'grupos') id="listado-grupos" @endif>
         @forelse ($registros as $registro)
             <li class="surface-card gestion-registro">
                 @php($nombreRegistro = $registro->nombre ?? $registro->titulo ?? $registro->clave ?? $registro->codigo)
@@ -38,6 +38,9 @@
                         <a class="btn btn-outline" href="{{ route('gestion.contenido.curso', [$institucion->id, $registro->id]) }}"><x-icon name="layers" :size="18" />Contenido del curso</a>
                     @endif
                     <a class="btn btn-outline" href="{{ route('gestion.'.$tipo.'.show', [$institucion->id, $registro->id]) }}" aria-label="Ver detalles de {{ $nombreRegistro }}"><x-icon name="eye" :size="18" />Ver detalles</a>
+                    @if ($puedeGestionarInscripciones)
+                        <a class="btn btn-outline" href="{{ route('gestion.grupos.show', [$institucion->id, $registro->id]) }}#inscripciones-grupo" aria-label="Inscripciones de {{ $nombreRegistro }}">Inscripciones</a>
+                    @endif
                     @if ($oferta->editable($tipo, $registro))
                         <a class="btn btn-primary" href="{{ route('gestion.'.$tipo.'.edit', [$institucion->id, $registro->id]) }}" aria-label="Editar {{ $nombreRegistro }}"><x-icon name="edit" :size="18" />Editar</a>
                     @endif

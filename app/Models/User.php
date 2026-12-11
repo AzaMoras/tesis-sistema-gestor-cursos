@@ -102,6 +102,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(UsuarioRol::class, 'asignado_por');
     }
 
+    public function asignacionesInstitucionales(): HasMany
+    {
+        return $this->hasMany(UsuarioRol::class, 'user_id');
+    }
+
+    public function bajasInstitucionales(): HasMany
+    {
+        return $this->hasMany(Inactivo::class, 'registro_id')->where('entidad', Inactivo::ACCESO_INSTITUCIONAL);
+    }
+
     public function solicitudesRevisadas(): HasMany
     {
         return $this->hasMany(SolicitudRegistro::class, 'revisado_por');
