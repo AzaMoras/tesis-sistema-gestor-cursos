@@ -2,10 +2,28 @@
 
 use App\Http\Controllers\CancelacionInscripcionController;
 use App\Http\Controllers\GestionOfertaController;
+use App\Http\Controllers\GestionUsuariosController;
+use App\Http\Controllers\PanelInstitucionalController;
+use App\Http\Middleware\GestionUsuariosMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:web', 'cuenta.activa'])->group(function (): void {
-    Route::get('/gestion', [GestionOfertaController::class, 'instituciones'])->name('gestion.instituciones');
+    Route::get('/gestion', [PanelInstitucionalController::class, 'instituciones'])->name('gestion.instituciones');
+    Route::get('/gestion/{institucion}/panel', [PanelInstitucionalController::class, 'mostrar'])
+        ->whereNumber('institucion')->middleware('rol:administrador,coordinador')->name('gestion.panel');
+    Route::prefix('gestion/{institucion}')->whereNumber('institucion')->middleware(GestionUsuariosMiddleware::class)
+        ->controller(GestionUsuariosController::class)->name('gestion.')->group(function (): void {
+            Route::get('historial', 'historial')->name('historial');
+            Route::get('usuarios', 'index')->name('usuarios.index');
+            Route::get('usuarios/crear', 'crear')->name('usuarios.create');
+            Route::post('usuarios', 'guardar')->name('usuarios.store');
+            Route::get('usuarios/{usuario}', 'mostrar')->whereNumber('usuario')->name('usuarios.show');
+            Route::prefix('usuarios/{usuario}/acciones/{accion}')->whereNumber('usuario')
+                ->whereIn('accion', array_keys(GestionUsuariosController::ACCIONES))->group(function (): void {
+                    Route::get('/', 'confirmar')->name('usuarios.confirmar');
+                    Route::post('/', 'operar')->name('usuarios.operar');
+                });
+        });
     Route::prefix('gestion/{institucion}')->whereNumber('institucion')
         ->middleware(['rol:administrador,coordinador', 'permiso:cursos.gestionar'])
         ->group(function (): void {

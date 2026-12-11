@@ -48,9 +48,13 @@ class GestionOfertaService
 
         return Institucion::query()->where('estado', 'activa')
             ->whereHas('usuarios', fn ($q) => $q->whereKey($usuario->id))->get()
-            ->filter(fn ($institucion) => $usuario->rolesEnInstitucion($institucion->id)
-                ->whereIn('roles.clave', ['administrador', 'coordinador'])->exists()
-                && $usuario->permisosEnInstitucion($institucion->id)->where('clave', 'cursos.gestionar')->exists());
+            ->filter(fn ($institucion) => $this->puedeGestionar($usuario, $institucion->id));
+    }
+
+    public function puedeGestionar(User $usuario, int $institucion): bool
+    {
+        return $usuario->rolesEnInstitucion($institucion)->whereIn('roles.clave', ['administrador', 'coordinador'])->exists()
+            && $usuario->permisosEnInstitucion($institucion)->where('clave', 'cursos.gestionar')->exists();
     }
 
     public function tieneInscripciones(Curso $curso, bool $bloquear = false): bool

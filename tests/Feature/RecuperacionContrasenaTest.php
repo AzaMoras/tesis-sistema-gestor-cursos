@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Jobs\EnviarRecuperacion;
 use App\Models\User;
+use App\Services\AdministracionUsuariosService;
 use App\Services\RecuperacionContrasena;
 use App\Services\Soporte\CuotasRecuperacion;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -109,6 +110,26 @@ final class RecuperacionContrasenaTest extends ServiceTestCase
         $this->assertDatabaseCount('password_reset_tokens', 1);
         $this->assertDatabaseCount('jobs', 0);
         $this->assertCount(1, $this->bandeja()->messages());
+    }
+
+    public function test_el_personal_creado_en_desarrollo_establece_su_primera_contrasena_con_recuperacion(): void
+    {
+        $this->grant($this->admin, AdministracionUsuariosService::PERMISO);
+        $this->role('coordinador');
+        $personal = app(AdministracionUsuariosService::class)->crearPersonal(
+            $this->admin, $this->institucion->id, 'Personal de prueba', 'personal@example.test', 'coordinador',
+        );
+
+        $this->post('/olvide-mi-contrasena', ['email' => $personal->email])->assertStatus(303);
+        $this->trabajar();
+        $this->trabajar();
+        $mensaje = $this->bandeja()->messages()->sole()->getOriginalMessage();
+        self::assertSame($personal->email, $mensaje->getTo()[0]->getAddress());
+        self::assertSame(1, preg_match('~http://aula\.example\.test/restablecer-contrasena#(\S+)~', $mensaje->getTextBody(), $coincidencias));
+        $this->post('/restablecer-contrasena', $this->datos($personal->email, rawurldecode($coincidencias[1])))->assertStatus(303);
+        $this->post('/login', ['email' => $personal->email, 'password' => 'UnaClaveNueva!84'])->assertRedirect('/mi-cuenta');
+        self::assertNull($personal->fresh()->email_verified_at);
+        self::assertSame(['coordinador'], $personal->rolesEnInstitucion($this->institucion->id)->pluck('clave')->all());
     }
 
     public function test_el_limite_por_correo_normalizado_aplica_a_identidades_inexistentes_y_vence(): void

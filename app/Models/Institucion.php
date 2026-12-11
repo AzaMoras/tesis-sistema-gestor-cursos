@@ -57,10 +57,13 @@ class Institucion extends Model
 
     public function usuarios(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'usuario_rol', 'institucion_id', 'user_id')
+        $usuarios = $this->belongsToMany(User::class, 'usuario_rol', 'institucion_id', 'user_id')
             ->using(UsuarioRol::class)
             ->withPivot('id', 'rol_id', 'asignado_por')
             ->withTimestamps();
+        UsuarioRol::filtrarVigentes($usuarios->getQuery());
+
+        return $usuarios;
     }
 
 }

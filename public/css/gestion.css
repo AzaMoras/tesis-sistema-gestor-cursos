@@ -23,7 +23,7 @@
     border-radius: var(--radius);
     background: var(--surface);
     color: var(--evergreen);
-    transition: background-color 300ms ease, border-color 300ms ease, transform 300ms ease, box-shadow 300ms ease;
+    transition: transform 300ms ease, box-shadow 300ms ease;
 }
 .gestion-institucion-texto { display: grid; gap: 4px; }
 .gestion-institucion-texto > span { color: var(--muted); font-size: .875rem; }

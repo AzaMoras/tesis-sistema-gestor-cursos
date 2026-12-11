@@ -12,13 +12,6 @@ class GestionOfertaController extends Controller
 {
     public function __construct(private GestionOfertaService $oferta) {}
 
-    public function instituciones(Request $request)
-    {
-        $instituciones = $this->oferta->institucionesAutorizadas($request->user());
-
-        return view('gestion.instituciones', compact('instituciones'));
-    }
-
     private function contexto(Request $request): array
     {
         $institucion = $request->attributes->get('institucion_autorizada');
@@ -38,7 +31,10 @@ class GestionOfertaController extends Controller
             ->when($filtros['estado'] ?? null, fn ($q, $estado) => $q->where('estado', $estado))
             ->orderByDesc('id')->paginate(15)->withQueryString();
 
-        return view('gestion.index', compact('institucion', 'tipo', 'registros'))->with('oferta', $this->oferta);
+        $puedeGestionarInscripciones = $tipo === 'grupos'
+            && $request->user()->permisosEnInstitucion($institucion->id)->where('permisos.clave', 'inscripciones.gestionar')->exists();
+
+        return view('gestion.index', compact('institucion', 'tipo', 'registros', 'puedeGestionarInscripciones'))->with('oferta', $this->oferta);
     }
 
     public function formulario(Request $request, InscripcionService $inscripciones)

@@ -91,6 +91,7 @@ class PrepararRolParticipanteLocal extends Command
     {
         $usuario = User::query()->where('estado_cuenta', 'activa')->when($bloquear, fn ($q) => $q->lockForUpdate())->find($id);
         $administrador = $usuario && UsuarioRol::query()->where('user_id', $id)
+            ->tap(UsuarioRol::filtrarVigentes(...))
             ->whereHas('rol', fn ($q) => $q->where('clave', 'administrador'))
             ->whereHas('institucion', fn ($q) => $q->where('estado', 'activa'))->exists();
         if (! $administrador) {

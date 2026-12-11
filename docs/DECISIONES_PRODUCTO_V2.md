@@ -42,7 +42,7 @@ Aula Verde es una aplicación web para gestionar **exclusivamente cursos virtual
 
 - Sustituir la obligatoriedad de creación administrativa de participantes por autorregistro. La exigencia de correo verificado queda temporalmente deshabilitada según el ajuste del 17/11/2026; no se crean roles ni instituciones en el alta pública. Conservar administración interna para roles administrativos e instructores, solicitudes especiales y revisión de evidencias académicas externas.
 - No solicitar documentos personales generales para entrar a la plataforma. Evitar eliminar históricos de solicitudes/documentos sin auditoría de datos; restringir su acceso y planificar su retención.
-- Mantener los cinco roles: administrador, coordinador, recepción, instructor y participante.
+- Mantener como roles operativos administrador, coordinador, instructor y participante. La Issue #42 retira Recepción: preservar registros históricos, impedir nuevas asignaciones y excluir sus permisos de la autorización. Se conservan los demás roles autorizados, sin reasignaciones automáticas.
 
 ## Autoridad de configuración
 

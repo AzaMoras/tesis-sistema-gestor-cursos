@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Grupo;
+use App\Models\Inactivo;
 use App\Models\Inscripcion;
 use App\Models\Participante;
 use App\Models\ParticipanteRequisito;
@@ -52,8 +53,7 @@ final class InscripcionService
             if (! $rol) {
                 throw ValidationException::withMessages(['inscripcion' => 'La institución todavía no ha habilitado las inscripciones gratuitas. Solicita revisión institucional. No se guardaron cambios.']);
             }
-            $asignacion = UsuarioRol::query()->where('user_id', $usuario->id)->where('rol_id', $rol->id)
-                ->where('institucion_id', $curso->institucion_id)->lockForUpdate()->first();
+            $asignacion = $this->asignacionParticipanteDisponible($usuario, $curso->institucion_id, $rol->id, true);
             if (! $asignacion) {
                 $asignacion = new UsuarioRol;
                 $asignacion->forceFill(['user_id' => $usuario->id, 'rol_id' => $rol->id,
@@ -99,8 +99,12 @@ final class InscripcionService
             if ($participante) {
                 $this->exigirRequisitos($grupo, $participante, $grupo->edicion->curso->institucion_id, false);
             }
-            if (! Rol::query()->where('clave', 'participante')->exists()) {
+            $rol = Rol::query()->where('clave', 'participante')->first(['id']);
+            if (! $rol) {
                 return ['permitida' => false, 'mensaje' => 'La institución todavía no ha habilitado las inscripciones gratuitas. Solicita revisión institucional.'];
+            }
+            if ($usuario) {
+                $this->asignacionParticipanteDisponible($usuario, $grupo->edicion->curso->institucion_id, $rol->id, false);
             }
             $this->reglas->estado('inscripcion.confirmada');
 
@@ -110,6 +114,21 @@ final class InscripcionService
         } catch (DecisionOperacionPendiente) {
             return ['permitida' => false, 'mensaje' => 'La institución debe completar una política de inscripción antes de habilitar este grupo.'];
         }
+    }
+
+    private function asignacionParticipanteDisponible(User $usuario, int $institucionId, int $rolId, bool $bloquear): ?UsuarioRol
+    {
+        if (Inactivo::suspensionesDeAcceso($institucionId, $usuario->id)
+            ->when($bloquear, fn ($query) => $query->lockForUpdate())->first(['id'])) {
+            throw ValidationException::withMessages(['inscripcion' => 'Tu acceso a esta institución está suspendido.']);
+        }
+        $asignacion = UsuarioRol::query()->where('user_id', $usuario->id)->where('rol_id', $rolId)
+            ->where('institucion_id', $institucionId)->when($bloquear, fn ($query) => $query->lockForUpdate())->first();
+        if ($asignacion?->revocacionesVigentes()->when($bloquear, fn ($query) => $query->lockForUpdate())->first(['id'])) {
+            throw ValidationException::withMessages(['inscripcion' => 'Tu rol de participante fue revocado en esta institución.']);
+        }
+
+        return $asignacion;
     }
 
     private function exigirGratuidad(Grupo $grupo): void

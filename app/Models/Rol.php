@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Rol extends Model
 {
+    public const RECEPCION_RETIRADA = 'recepcion';
+
     protected $table = 'roles';
 
     protected $fillable = [
@@ -16,10 +18,13 @@ class Rol extends Model
 
     public function usuarios(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'usuario_rol', 'rol_id', 'user_id')
+        $usuarios = $this->belongsToMany(User::class, 'usuario_rol', 'rol_id', 'user_id')
             ->using(UsuarioRol::class)
             ->withPivot('id', 'institucion_id', 'asignado_por')
             ->withTimestamps();
+        UsuarioRol::filtrarVigentes($usuarios->getQuery());
+
+        return $usuarios;
     }
 
     public function usuariosEnInstitucion(int $institucionId): BelongsToMany
@@ -32,5 +37,4 @@ class Rol extends Model
         return $this->belongsToMany(Permiso::class, 'rol_permiso', 'rol_id', 'permiso_id')
             ->using(RolPermiso::class);
     }
-
 }
