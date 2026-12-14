@@ -312,6 +312,8 @@ preparación, dominio, TLS, migraciones, verificación, respaldo y reversión de
 
 ## Respaldo y restauración local
 
+La actualización de Docker principal para la Issue #43 y la creación interactiva del primer Superadministrador requieren una ventana autorizada y un respaldo restaurable. [Procedimiento de superadministración](SUPERADMINISTRACION_GLOBAL.md#actualizar-docker-local-y-habilitar-el-primer-acceso)
+
 Guarda el SQL, un respaldo consistente de `storage` y los archivos privados
 en un destino restringido. Evita cambios de esquema durante el volcado.
 Para producción, sigue el procedimiento de la guía de despliegue.

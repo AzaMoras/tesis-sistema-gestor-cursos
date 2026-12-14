@@ -30,7 +30,8 @@ contraseña por correo sin servicio de envío configurado.
 - No agregar entidades de salones, espacios físicos, préstamo o inventario de equipos por una especificación anterior que contradice esta decisión.
 
 ## Roles
-- Administrador: usuarios, asignación de roles/permisos, instituciones y sedes administrativas.
+- Superadministrador: administra el catálogo de instituciones, designa administradores institucionales y gestiona cuentas, accesos globales y bitácora.
+- Administrador institucional: administra cuentas, roles permitidos y accesos en las instituciones donde tiene autorización. Gestiona la oferta según sus permisos.
 - Coordinador: cursos, ediciones, grupos, instructores, horarios y recursos virtuales.
 - Instructor: mentor virtual de grupos asignados, sesiones por enlaces externos, asistencia cuando aplique, evaluación y seguimiento.
 - Participante: consultar cursos, inscribirse cuando se permita, entregar evidencias, presentar exámenes, revisar progreso y constancias.

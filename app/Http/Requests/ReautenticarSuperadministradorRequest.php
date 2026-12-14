@@ -13,11 +13,24 @@ final class ReautenticarSuperadministradorRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['current_password' => ['bail', 'required', 'string', 'max:72', 'current_password:web']];
+        return self::reglas();
     }
 
     public function messages(): array
     {
-        return ['current_password.current_password' => 'La contraseña no coincide.'];
+        return self::mensajes();
+    }
+
+    public static function reglas(): array
+    {
+        return ['current_password' => ['bail', 'required', 'string', 'max:72', 'current_password:web']];
+    }
+
+    public static function mensajes(): array
+    {
+        return [
+            'current_password.required' => 'Escribe tu contraseña actual.',
+            'current_password.current_password' => 'La contraseña no coincide.',
+        ];
     }
 }

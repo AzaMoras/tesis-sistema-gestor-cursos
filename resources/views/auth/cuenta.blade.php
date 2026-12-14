@@ -17,6 +17,9 @@
             @elseif ($usuario->hasVerifiedEmail())
                 <p>Tu correo electrónico está verificado.</p>
             @endif
+            @can('superadministracion.acceder')
+                <p><a class="btn btn-primary cuenta-panel" href="{{ route('superadministracion.inicio') }}"><x-icon name="shield" :size="18" />Administración global</a></p>
+            @endcan
             @if ($mostrarMisCursos || $puedeGestionar)
                 <div class="cuenta-contextos">
                     @if ($mostrarMisCursos)

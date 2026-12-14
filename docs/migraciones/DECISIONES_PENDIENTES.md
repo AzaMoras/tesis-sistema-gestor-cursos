@@ -3,7 +3,7 @@
 Las migraciones crean estructuras, NO completan funciones de negocio ni autorización. Revisar con el equipo:
 
 1. **Exámenes:** `actividades.configuracion_json` y `entregas.respuestas_json` guardan preguntas y respuestas de forma simplificada. No implementan banco de preguntas normalizado, corrección automática ni protección de respuestas correctas. Si quieren exámenes avanzados, añadir tablas específicas.
-2. **Roles multiinstitución:** roles/permisos globales y asignación scoped con `usuario_rol.institucion_id`. Definir si existirá un superadministrador global (actualmente no está representado por una asignación sin institución). Asegurar acceso solo a datos propios con policies y filtros de tenant.
+2. **Roles multiinstitución:** las asignaciones de `usuario_rol` conservan su institución obligatoria. La Issue #43 agrega `usuario_rol_global` para Superadministración, con integridad referencial y unicidad. Las Policies y servicios conservan el alcance académico por institución y recurso. [Matriz de roles](../SUPERADMINISTRACION_GLOBAL.md#matriz-de-roles-y-permisos)
 3. **Referencias interinstitucionales:** claves foráneas garantizan existencia, pero NO que `cursos.categoria_id` sea de la misma institución ni que instructores y grupos compartan tenant. Validar en servicios/policies o reforzar con FKs compuestas.
 4. **Cupos y pagos:** transacciones con bloqueo de filas para evitar sobrecupo y doble confirmación. Concurrencia e idempotencia de notificaciones del proveedor de pagos.
 5. **Inscripción gratuita:** precio 0 no requiere pago; el estado no debe quedar `pendiente_pago` por defecto sin lógica de negocio.

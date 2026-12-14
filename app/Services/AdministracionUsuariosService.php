@@ -67,6 +67,11 @@ final class AdministracionUsuariosService
         return app()->environment(['local', 'testing']);
     }
 
+    public function altaGlobalDisponible(): bool
+    {
+        return $this->altaPersonalDisponible() && config('recuperacion.enabled');
+    }
+
     /** El titular establece la contraseña con el flujo de recuperación habilitado. */
     public function crearPersonal(User $actor, int $institucionId, string $nombre, string $correo, string $claveRol, ?string $especialidad = null): User
     {
@@ -126,7 +131,7 @@ final class AdministracionUsuariosService
     public function crearCuentaDesdeGlobal(User $actor, string $nombre, string $correo): User
     {
         return $this->superadministradores->protegerAltaOCatalogo($actor, function (User $responsable) use ($nombre, $correo): User {
-            if (! $this->altaPersonalDisponible() || ! config('recuperacion.enabled')) {
+            if (! $this->altaGlobalDisponible()) {
                 throw new AuthorizationException('El alta requiere un entorno local con recuperación de contraseña habilitada.');
             }
             if (User::withTrashed()->paraCorreoNormalizado($correo)->exists()) {

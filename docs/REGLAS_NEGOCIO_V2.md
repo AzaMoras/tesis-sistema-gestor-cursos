@@ -53,7 +53,15 @@
 - **RN-INS-03:** programar clases en vivo por enlace a proveedor externo, no implementar motor de videollamadas propio. Definir fecha, zona horaria, anfitrión, enlace y política de grabación.
 - **RN-INS-04:** instructor revisa entregas humanas, da retroalimentación y atiende dudas. La institución define si asistencia es requisito de aprobación.
 - **RN-INS-05:** cambios que alteren una evaluación o un curso publicado deben quedar auditados y seguir límites de edición/versión.
-- **RN-INS-06:** un Administrador con `usuarios.gestionar` valida el perfil docente en su institución al confirmar el alta o la asignación expresa del rol Instructor. La primera validación cambia el perfil de `pendiente` a `validado` y registra `validado_por`. La bitácora registra institución, responsable y fecha UTC en la misma transacción. Una aprobación posterior en otra institución deja intacta la validación histórica del perfil. La validación docente no verifica el correo ni concede roles, permisos o grupos en otros contextos.
+- **RN-INS-06:** un Administrador con `usuarios.gestionar` valida el perfil docente en su institución al confirmar el alta o la asignación expresa del rol Instructor. El Superadministrador aplica las mismas comprobaciones al asignar Instructor desde la administración global. La primera validación cambia el perfil de `pendiente` a `validado` y registra `validado_por`. La bitácora registra institución, responsable y fecha UTC en la misma transacción. Una aprobación posterior en otra institución deja intacta la validación histórica del perfil. La validación docente no verifica el correo ni concede roles, permisos o grupos en otros contextos.
+
+## Administración global
+
+- **RN-ADM-01:** el Superadministrador tiene una asignación global independiente de las instituciones. Puede gestionar instituciones, designar administradores, consultar la bitácora y administrar cuentas y roles de terceros. Las operaciones académicas conservan sus controles de institución, permiso y propiedad.
+- **RN-ADM-02:** el alta inicial exige un operador autorizado en una consola interactiva. La marca de inicialización permanece aunque se pierda el acceso. El autorregistro y los procesos institucionales quedan limitados a su ámbito.
+- **RN-ADM-03:** las operaciones sensibles requieren confirmación y reautenticación reciente. Se protege la propia cuenta contra cambios de privilegios y baja. La última asignación activa queda protegida con comprobaciones transaccionales compartidas por las operaciones relevantes.
+- **RN-ADM-04:** la baja global conserva cuentas, vínculos, bitácora y registros académicos. Revoca sesiones de autenticación, rota el token de recordatorio e invalida credenciales de recuperación. Una sesión anterior conserva su versión y pierde validez aunque la cuenta se reactive.
+- **RN-ADM-05:** las altas, ediciones, asignaciones, revocaciones y cambios de estado se auditan en la misma transacción. El panel exige autorización en servidor para consultar el directorio, las instituciones y la bitácora. [Matriz y procedimiento](SUPERADMINISTRACION_GLOBAL.md)
 
 ## Versiones, constancias y privacidad
 
