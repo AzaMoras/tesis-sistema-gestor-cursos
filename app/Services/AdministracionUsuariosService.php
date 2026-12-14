@@ -34,6 +34,7 @@ final class AdministracionUsuariosService
     public function __construct(
         private readonly AutorizacionInstitucional $acceso,
         private readonly AuditoriaService $auditoria,
+        private readonly SuperadministradoresService $superadministradores,
     ) {}
 
     public function autorizar(User $actor, int $institucionId): User
@@ -57,12 +58,18 @@ final class AdministracionUsuariosService
         $rolesVinculados = array_diff($rolesVinculados, [Rol::RECEPCION_RETIRADA]);
 
         return ! $usuario->trashed() && ! $actor->is($usuario)
-            && $rolesVinculados !== [] && array_diff($rolesVinculados, self::ROLES_GESTIONABLES) === [];
+            && $rolesVinculados !== [] && array_diff($rolesVinculados, self::ROLES_GESTIONABLES) === []
+            && ! $usuario->asignacionesGlobales()->whereNull('revocado_at')->exists();
     }
 
     public function altaPersonalDisponible(): bool
     {
         return app()->environment(['local', 'testing']);
+    }
+
+    public function altaGlobalDisponible(): bool
+    {
+        return $this->altaPersonalDisponible() && config('recuperacion.enabled');
     }
 
     /** El titular establece la contraseña con el flujo de recuperación habilitado. */
@@ -121,47 +128,94 @@ final class AdministracionUsuariosService
         return $usuario;
     }
 
+    public function crearCuentaDesdeGlobal(User $actor, string $nombre, string $correo): User
+    {
+        return $this->superadministradores->protegerAltaOCatalogo($actor, function (User $responsable) use ($nombre, $correo): User {
+            if (! $this->altaGlobalDisponible()) {
+                throw new AuthorizationException('El alta requiere un entorno local con recuperación de contraseña habilitada.');
+            }
+            if (User::withTrashed()->paraCorreoNormalizado($correo)->exists()) {
+                throw $this->correoNoDisponible();
+            }
+            try {
+                $usuario = $this->crearCuentaParaRecuperacionLocal($nombre, $correo);
+            } catch (UniqueConstraintViolationException) {
+                throw $this->correoNoDisponible();
+            }
+            $this->auditoria->registrar($responsable, null, 'superadministracion.cuenta_crear', $usuario);
+
+            return $usuario;
+        });
+    }
+
     public function asignarRol(User $actor, int $institucionId, int $usuarioId, string $claveRol): UsuarioRol
     {
-        return $this->gestionarUsuario($actor, $institucionId, $usuarioId, function (User $actor, User $usuario) use ($institucionId, $claveRol): UsuarioRol {
-            $rol = $this->rolGestionable($claveRol);
-            $instructor = $claveRol === 'instructor' ? $usuario->instructor()->lockForUpdate()->first() : null;
-            if (($claveRol === 'instructor' && $instructor === null)
-                || ($claveRol === 'participante' && ! $usuario->participante()->exists())) {
-                throw ValidationException::withMessages(['rol' => 'El rol requiere un perfil del usuario previamente registrado.']);
-            }
+        return $this->gestionarUsuario($actor, $institucionId, $usuarioId,
+            fn (User $actor, User $usuario) => $this->asignarEnInstitucion($actor, $usuario, $institucionId, $this->rolGestionable($claveRol))[0]);
+    }
 
-            $asignacion = $this->asignaciones($institucionId, $usuario->id)->where('rol_id', $rol->id)->lockForUpdate()->first();
-            $revocacion = $asignacion?->revocacionesVigentes()->lockForUpdate()->first();
-            if (! $asignacion || $revocacion) {
-                $asignacion ??= $this->crearAsignacion($usuario, $actor, $institucionId, $rol);
-                if ($revocacion) {
-                    $this->restaurar($revocacion, $actor);
-                }
-                $this->auditoria->registrar($actor, $institucionId, 'usuarios.rol_asignar', $asignacion, [
-                    'usuario_id' => $usuario->id, 'rol' => $rol->clave, 'revocacion_restaurada_id' => $revocacion?->id,
-                ]);
-            }
-            if ($instructor !== null) {
-                $this->validarInstructor($actor, $asignacion, $instructor);
-            }
+    /** @return array{UsuarioRol, bool} Asignación y cambio de vigencia. */
+    private function asignarEnInstitucion(User $actor, User $usuario, int $institucionId, Rol $rol): array
+    {
+        $instructor = $rol->clave === 'instructor' ? $usuario->instructor()->lockForUpdate()->first() : null;
+        if (($rol->clave === 'instructor' && $instructor === null)
+            || ($rol->clave === 'participante' && ! $usuario->participante()->exists())) {
+            throw ValidationException::withMessages(['rol' => 'El rol requiere un perfil del usuario previamente registrado.']);
+        }
 
-            return $asignacion;
-        });
+        $asignacion = $this->asignaciones($institucionId, $usuario->id)->where('rol_id', $rol->id)->lockForUpdate()->first();
+        $revocacion = $asignacion?->revocacionesVigentes()->lockForUpdate()->first();
+        $cambio = ! $asignacion || $revocacion !== null;
+        if ($cambio) {
+            $asignacion ??= $this->crearAsignacion($usuario, $actor, $institucionId, $rol);
+            if ($revocacion) {
+                $this->restaurar($revocacion, $actor);
+            }
+            $this->auditoria->registrar($actor, $institucionId, 'usuarios.rol_asignar', $asignacion, [
+                'usuario_id' => $usuario->id, 'rol' => $rol->clave, 'revocacion_restaurada_id' => $revocacion?->id,
+            ]);
+        }
+        if ($instructor !== null) {
+            $this->validarInstructor($actor, $asignacion, $instructor);
+        }
+
+        return [$asignacion, $cambio];
     }
 
     public function revocarRol(User $actor, int $institucionId, int $usuarioId, string $claveRol, string $motivo): void
     {
-        $this->gestionarUsuario($actor, $institucionId, $usuarioId, function (User $actor, User $usuario) use ($institucionId, $claveRol, $motivo): void {
-            $rol = $this->rolGestionable($claveRol);
-            $asignacion = $this->asignaciones($institucionId, $usuario->id)->where('rol_id', $rol->id)->lockForUpdate()->firstOrFail();
-            if ($asignacion->revocacionesVigentes()->lockForUpdate()->first(['id'])) {
-                return;
+        $this->gestionarUsuario($actor, $institucionId, $usuarioId,
+            fn (User $actor, User $usuario) => $this->revocarEnInstitucion($actor, $usuario, $institucionId, $this->rolGestionable($claveRol), $motivo));
+    }
+
+    private function revocarEnInstitucion(User $actor, User $usuario, int $institucionId, Rol $rol, string $motivo): bool
+    {
+        $asignacion = $this->asignaciones($institucionId, $usuario->id)->where('rol_id', $rol->id)->lockForUpdate()->firstOrFail();
+        if ($asignacion->revocacionesVigentes()->lockForUpdate()->first(['id'])) {
+            return false;
+        }
+        $baja = $this->registrarBaja($actor, $institucionId, Inactivo::ASIGNACION_DE_ROL, $asignacion->id, $motivo);
+        $this->auditoria->registrar($actor, $institucionId, 'usuarios.rol_revocar', $asignacion, [
+            'usuario_id' => $usuario->id, 'rol' => $rol->clave, 'baja_id' => $baja->id,
+        ]);
+
+        return true;
+    }
+
+    public function cambiarRolDesdeGlobal(User $actor, int $institucionId, int $usuarioId, string $claveRol, bool $asignar, ?string $motivo = null): void
+    {
+        $accion = $asignar ? 'rol_institucional_asignar' : 'rol_institucional_revocar';
+        $this->superadministradores->protegerCambio($actor, $usuarioId, $accion, function (User $usuario, User $responsable) use ($institucionId, $claveRol, $asignar, $motivo): ?array {
+            Institucion::query()->where('estado', 'activa')->sharedLock()->findOrFail($institucionId);
+            abort_if($usuario->trashed(), 404);
+            $rol = $this->rolGestionable($claveRol, incluirAdministrador: true, preparar: $asignar);
+            if ($asignar) {
+                [, $cambio] = $this->asignarEnInstitucion($responsable, $usuario, $institucionId, $rol);
+            } else {
+                $cambio = $this->revocarEnInstitucion($responsable, $usuario, $institucionId, $rol, $motivo ?? '');
             }
-            $baja = $this->registrarBaja($actor, $institucionId, Inactivo::ASIGNACION_DE_ROL, $asignacion->id, $motivo);
-            $this->auditoria->registrar($actor, $institucionId, 'usuarios.rol_revocar', $asignacion, [
-                'usuario_id' => $usuario->id, 'rol' => $rol->clave, 'baja_id' => $baja->id,
-            ]);
+
+            return $cambio ? ['institucion_id' => $institucionId, 'rol' => $rol->clave] : null;
         });
     }
 
@@ -197,6 +251,9 @@ final class AdministracionUsuariosService
             // Usa las asignaciones históricas para poder restaurar el acceso de una cuenta ya vinculada.
             $usuario = User::query()->whereExists($this->asignaciones($institucionId, $usuarioId)->selectRaw('1')->toBase())
                 ->lockForUpdate()->findOrFail($usuarioId);
+            if ($usuario->asignacionesGlobales()->whereNull('revocado_at')->lockForUpdate()->first(['id'])) {
+                throw new AuthorizationException('La cuenta requiere administración global.');
+            }
             $asignaciones = $this->asignaciones($institucionId, $usuario->id)->lockForUpdate()->get(['rol_id']);
             $roles = Rol::query()->whereIn('id', $asignaciones->pluck('rol_id'))->pluck('clave');
             if (! $this->puedeGestionarCuenta($actor, $usuario, $roles->all())) {
@@ -218,14 +275,22 @@ final class AdministracionUsuariosService
         return $this->autorizar($actor, $institucionId);
     }
 
-    private function rolGestionable(string $clave): Rol
+    private function rolGestionable(string $clave, bool $incluirAdministrador = false, bool $preparar = false): Rol
     {
-        if (! in_array($clave, self::ROLES_GESTIONABLES, true)) {
+        if (! in_array($clave, self::ROLES_GESTIONABLES, true) && ! ($incluirAdministrador && $clave === 'administrador')) {
             throw ValidationException::withMessages(['rol' => 'El rol solicitado está fuera de la administración institucional.']);
         }
 
-        return Rol::query()->where('clave', $clave)->sharedLock()->first()
-            ?? throw ValidationException::withMessages(['rol' => 'El rol solicitado todavía no está configurado.']);
+        $rol = Rol::query()->where('clave', $clave)->sharedLock()->first();
+        if (! $rol && $preparar) {
+            try {
+                return Rol::forceCreate(['clave' => $clave, 'nombre' => ucfirst($clave)]);
+            } catch (UniqueConstraintViolationException) {
+                return Rol::query()->where('clave', $clave)->sharedLock()->firstOrFail();
+            }
+        }
+
+        return $rol ?? throw ValidationException::withMessages(['rol' => 'El rol solicitado todavía no está configurado.']);
     }
 
     private function asignaciones(int $institucionId, int $usuarioId): Builder

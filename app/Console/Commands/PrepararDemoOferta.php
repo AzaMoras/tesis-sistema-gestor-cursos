@@ -50,6 +50,15 @@ class PrepararDemoOferta extends Command
             }]])->validate();
         }
         $institucion = DB::transaction(function () use ($correo, $clave, $usuario, $oferta) {
+            Rol::query()->where('clave', Rol::SUPERADMINISTRADOR)->lockForUpdate()->sole();
+            if ($usuario) {
+                $usuario = User::withTrashed()->lockForUpdate()->findOrFail($usuario->id);
+                if ($usuario->trashed() || $usuario->estado_cuenta !== 'activa'
+                    || $usuario->name !== 'Personal de demostración' || $usuario->email !== $correo
+                    || $usuario->asignacionesGlobales()->whereNull('revocado_at')->lockForUpdate()->first(['id'])) {
+                    throw new \RuntimeException('La cuenta no está disponible para la oferta de demostración.');
+                }
+            }
             $institucion = Institucion::firstOrCreate(['slug' => 'aula-verde-demo'], ['nombre' => 'Institución DEMOSTRATIVA Aula Verde'])->refresh();
             if ($institucion->estado !== 'activa') {
                 throw new \RuntimeException('La institución de demostración no está activa.');
@@ -65,6 +74,9 @@ class PrepararDemoOferta extends Command
             }
             DB::table('permisos')->insertOrIgnore(['clave' => 'cursos.gestionar', 'descripcion' => 'Gestionar oferta institucional']);
             $permiso = DB::table('permisos')->where('clave', 'cursos.gestionar')->value('id');
+            if (! $rol->permisos()->whereKey($permiso)->exists() && $rol->tieneAsignacionesConPrivilegioGlobal()) {
+                throw new \RuntimeException('El cambio de catálogo alcanzaría cuentas con privilegios globales.');
+            }
             DB::table('rol_permiso')->insertOrIgnore(['rol_id' => $rol->id, 'permiso_id' => $permiso]);
             DB::table('usuario_rol')->insertOrIgnore(['user_id' => $usuario->id, 'rol_id' => $rol->id, 'institucion_id' => $institucion->id, 'created_at' => now(), 'updated_at' => now()]);
             if ($institucion->categorias()->where('slug', 'demostracion')->exists()) {

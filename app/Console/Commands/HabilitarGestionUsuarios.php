@@ -63,6 +63,7 @@ class HabilitarGestionUsuarios extends Command
             }
 
             $concedido = DB::transaction(function () use ($acceso, $auditoria, $usuarioId, $institucionId, $sha): bool {
+                Rol::query()->where('clave', Rol::SUPERADMINISTRADOR)->lockForUpdate()->sole();
                 $usuario = User::query()->lockForUpdate()->findOrFail($usuarioId);
                 Institucion::query()->where('estado', 'activa')->sharedLock()->findOrFail($institucionId);
                 $acceso->usuario($usuario, $institucionId);
@@ -75,6 +76,9 @@ class HabilitarGestionUsuarios extends Command
                 }
                 if ($rol->permisos()->whereKey($permiso->id)->exists()) {
                     return false;
+                }
+                if ($rol->tieneAsignacionesConPrivilegioGlobal()) {
+                    throw ValidationException::withMessages(['rol' => 'El cambio de catálogo alcanzaría cuentas con privilegios globales.']);
                 }
                 $rol->permisos()->attach($permiso->id);
                 $auditoria->registrar(null, $institucionId, 'permisos.habilitar_gestion_usuarios', $permiso, [

@@ -2,7 +2,12 @@
 @section('clase_cuerpo', 'sitio-publico pagina-gestion panel-admin')
 
 @inject('panelInstitucional', 'App\Services\PanelInstitucional')
-@php($menuPanel = $contexto ?? (isset($institucion) ? $panelInstitucional->contexto(auth()->user(), $institucion) : null))
+@php
+    $global = $esPanelGlobal ?? false;
+    $menuPanel = $contexto ?? (isset($institucion) ? $panelInstitucional->contexto(auth()->user(), $institucion) : null);
+    $navegacion = $global ? 'superadministracion.navegacion' : 'gestion.navegacion-panel';
+    $rolPanel = $global ? 'Superadministrador' : ($menuPanel['rol'] ?? 'Gestión institucional');
+@endphp
 
 @push('estilos')
     <link rel="stylesheet" href="{{ asset('css/auth.css') }}">
@@ -21,8 +26,8 @@
             <summary class="btn btn-outline"><x-icon name="menu" :size="19" />Menú</summary>
             <div class="panel-menu-contenido">
                 <strong>{{ auth()->user()->name }}</strong>
-                <p class="text-muted">{{ $menuPanel['rol'] ?? 'Gestión institucional' }}</p>
-                @include('gestion.navegacion-panel')
+                <p class="text-muted">{{ $rolPanel }}</p>
+                @include($navegacion)
                 <div class="panel-cuenta-movil">
                     <a class="btn btn-outline" href="{{ route('cuenta') }}">Mi cuenta</a>
                     <form method="POST" action="{{ route('logout') }}">
@@ -32,8 +37,8 @@
                 </div>
             </div>
         </details>
-        <a class="brand" href="{{ route('gestion.instituciones') }}"><x-marca-aula-verde /></a>
-        @if ($menuPanel)
+        <a class="brand" href="{{ route($global ? 'superadministracion.inicio' : 'gestion.instituciones') }}"><x-marca-aula-verde /></a>
+        @if ($menuPanel && ! $global)
             <a class="panel-institucion" href="{{ route('gestion.instituciones') }}" aria-label="Cambiar institución. Actual: {{ $institucion->nombre }}">
                 <x-icon name="institution" :size="19" />
                 <span><small>Institución seleccionada</small><strong>{{ $institucion->nombre }}</strong></span>
@@ -43,7 +48,7 @@
         <div class="panel-controles">
             <div class="panel-identidad">
                 <span class="panel-avatar"><x-icon name="user" :size="19" /></span>
-                <span><strong>{{ auth()->user()->name }}</strong><small>{{ $menuPanel['rol'] ?? 'Gestión institucional' }}</small></span>
+                <span><strong>{{ auth()->user()->name }}</strong><small>{{ $rolPanel }}</small></span>
             </div>
             <a class="btn btn-outline panel-cuenta" href="{{ route('cuenta') }}">Mi cuenta</a>
             <form method="POST" action="{{ route('logout') }}" class="panel-salida">
@@ -56,10 +61,10 @@
         </div>
     </header>
 
-    <div class="panel-estructura{{ $menuPanel ? '' : ' panel-sin-navegacion' }}">
-        @if ($menuPanel)
+    <div class="panel-estructura{{ $global || $menuPanel ? '' : ' panel-sin-navegacion' }}">
+        @if ($global || $menuPanel)
             <aside class="panel-lateral" aria-label="Secciones del panel">
-                @include('gestion.navegacion-panel')
+                @include($navegacion)
             </aside>
         @endif
         <main id="contenido-panel" class="panel-contenido" tabindex="-1">

@@ -82,7 +82,7 @@ dc run --rm --no-deps nginx nginx -t
 dc up -d --no-build --no-deps --wait nginx
 ```
 
-Comprueba el estado de cada paso antes de avanzar. Los comandos institucionales existentes se reservan al desarrollo y el seeder general crea una cuenta de prueba. Para una base nueva, el equipo debe aprobar cómo aprovisionar la primera institución y cuenta administrativa antes de habilitar el uso institucional.
+Comprueba el estado de cada paso antes de avanzar. El primer Superadministrador se crea desde una consola autorizada después de aplicar las migraciones de la Issue #43. El catálogo de instituciones y sus administradores se configura desde el panel global. El alta web de personal para producción requiere un flujo de invitación aprobado. [Matriz, aprovisionamiento y pendientes](SUPERADMINISTRACION_GLOBAL.md)
 
 El instalador conserva cada par certificado/clave en un directorio `root:101` con modo 0750, archivos 0640 y un enlace `certs/current` actualizado de forma atómica. Mantén la ruta y los scripts de operación bajo control administrativo. Para renovar sin detener Nginx, cambia la autenticación de Certbot a webroot y comprueba su renovación simulada.
 

@@ -23,10 +23,14 @@ class InicializacionInstitucionalService
     public function inicializar(int $usuarioId, string $correoConfirmado, string $nombreConfirmado, string $respaldoSha256): Institucion
     {
         return DB::transaction(function () use ($usuarioId, $correoConfirmado, $nombreConfirmado, $respaldoSha256) {
+            Rol::query()->where('clave', Rol::SUPERADMINISTRADOR)->lockForUpdate()->sole();
             $usuario = User::query()->lockForUpdate()->find($usuarioId);
             if (! $usuario || $usuario->estado_cuenta !== 'activa'
                 || $usuario->email !== $correoConfirmado || $usuario->name !== $nombreConfirmado) {
                 throw ValidationException::withMessages(['usuario' => 'La cuenta ya no coincide con la cuenta activa confirmada.']);
+            }
+            if ($usuario->asignacionesGlobales()->whereNull('revocado_at')->lockForUpdate()->first(['id'])) {
+                throw ValidationException::withMessages(['usuario' => 'La cuenta requiere administración global.']);
             }
             $institucion = Institucion::withTrashed()->where('slug', self::SLUG)->lockForUpdate()->first();
             if ($institucion && ($institucion->trashed() || $institucion->estado !== 'activa' || $institucion->nombre !== self::NOMBRE)) {
@@ -51,6 +55,9 @@ class InicializacionInstitucionalService
                 $cambios[] = 'permiso';
             }
             if (! DB::table('rol_permiso')->where('rol_id', $rol->id)->where('permiso_id', $permiso->id)->exists()) {
+                if ($rol->tieneAsignacionesConPrivilegioGlobal()) {
+                    throw ValidationException::withMessages(['rol' => 'El cambio de catálogo alcanzaría cuentas con privilegios globales.']);
+                }
                 DB::table('rol_permiso')->insert(['rol_id' => $rol->id, 'permiso_id' => $permiso->id]);
                 $cambios[] = 'rol_permiso';
             }
