@@ -28,6 +28,54 @@
 .cancelacion-aviso { margin-block: 14px; }
 
 .auth-brand { margin-bottom: 18px; }
+
+.auth-credentials { padding-block: clamp(24px, 5vw, 64px); }
+.auth-credentials .auth-brand { margin-bottom: 12px; }
+.auth-credentials .auth-card h1 { margin-bottom: 8px; }
+.auth-credentials .auth-form {
+    gap: clamp(14px, 3vw, 20px);
+    margin-top: 20px;
+}
+.auth-credentials .auth-form label { margin-bottom: 6px; }
+.auth-credentials .auth-form button { font-size: .9375rem; }
+.auth-credentials .auth-secondary {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+.auth-credentials a {
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}
+.auth-credentials .auth-recovery-link,
+.auth-credentials .auth-field-help,
+.auth-credentials .auth-field-error {
+    margin-top: 6px;
+    font-size: .875rem;
+    line-height: 1.5;
+}
+.auth-credentials .auth-field-help { color: var(--muted); }
+.auth-credentials .auth-errors {
+    padding: 12px 14px;
+    border-width: 1px;
+    border-inline-start-width: 4px;
+    background: var(--surface-soft);
+    font-size: .875rem;
+}
+.auth-credentials .auth-errors-title { font-weight: 800; }
+.auth-credentials .auth-errors ul { margin-top: 4px; }
+.auth-credentials .auth-field-error {
+    padding-inline-start: 8px;
+    border-inline-start: 2px solid currentColor;
+    font-weight: 700;
+}
+.auth-credentials :is(input, button, a) { scroll-margin-block: 8px; }
+
+@media (min-width: 761px) {
+    .auth-credentials :is(input, button, a) { scroll-margin-block-start: 96px; }
+}
+
 .cuenta-contextos { display: grid; gap: 12px; margin-top: 24px; }
 .cuenta-contexto:has(h2) {
     padding: 16px;
