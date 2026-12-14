@@ -76,6 +76,13 @@
     .auth-credentials :is(input, button, a) { scroll-margin-block-start: 96px; }
 }
 
+.container:has(+ .auth-recovery-request) > .aviso-flash {
+    max-width: 480px;
+    margin-inline: auto;
+    margin-top: clamp(24px, 5vw, 64px);
+}
+.container:has(> .aviso-flash) + .auth-recovery-request { padding-top: 12px; }
+
 .cuenta-contextos { display: grid; gap: 12px; margin-top: 24px; }
 .cuenta-contexto:has(h2) {
     padding: 16px;
