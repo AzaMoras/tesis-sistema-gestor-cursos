@@ -6,6 +6,7 @@ use App\Jobs\EnviarRecuperacion;
 use App\Jobs\PrepararRecuperacion;
 use App\Models\User;
 use App\Services\Soporte\CuotasRecuperacion;
+use App\Services\Soporte\RevocacionAcceso;
 use Closure;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -16,12 +17,14 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
 use JsonException;
 
 final class RecuperacionContrasena
 {
-    public function __construct(private readonly CuotasRecuperacion $cuotas) {}
+    public function __construct(
+        private readonly CuotasRecuperacion $cuotas,
+        private readonly RevocacionAcceso $acceso,
+    ) {}
 
     public function solicitar(#[\SensitiveParameter] string $correo): void
     {
@@ -157,10 +160,7 @@ final class RecuperacionContrasena
                 'password' => $contrasena,
             ], function (User $usuario, #[\SensitiveParameter] string $password): void {
                 $usuario->forceFill(['password' => Hash::make($password)]);
-                $usuario->setRememberToken(Str::random(60));
-                $usuario->saveOrFail();
-
-                DB::table(config('session.table'))->where('user_id', $usuario->id)->delete();
+                $this->acceso->revocar($usuario);
                 DB::afterCommit(fn () => event(new PasswordReset($usuario)));
             }) === Password::PASSWORD_RESET;
         });

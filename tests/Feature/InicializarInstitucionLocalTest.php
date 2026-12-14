@@ -48,9 +48,10 @@ class InicializarInstitucionLocalTest extends TestCase
 
     private function sinEscrituras(): void
     {
-        foreach (['instituciones', 'roles', 'permisos', 'rol_permiso', 'usuario_rol', 'bitacora'] as $tabla) {
+        foreach (['instituciones', 'permisos', 'rol_permiso', 'usuario_rol', 'bitacora'] as $tabla) {
             $this->assertDatabaseCount($tabla, 0);
         }
+        self::assertSame([Rol::SUPERADMINISTRADOR], Rol::pluck('clave')->all());
     }
 
     public function test_inicializa_cuenta_elegida_preserva_credenciales_y_permite_gestion(): void
@@ -83,9 +84,10 @@ class InicializarInstitucionLocalTest extends TestCase
             $this->artisan('aula-verde:inicializar-institucion', $this->opciones($usuario))
                 ->expectsConfirmation(self::RESPALDO, 'yes')->expectsConfirmation(self::PRIVILEGIOS, 'yes')->assertSuccessful();
         }
-        foreach (['instituciones', 'roles', 'permisos', 'rol_permiso', 'usuario_rol', 'bitacora', 'users'] as $tabla) {
+        foreach (['instituciones', 'permisos', 'rol_permiso', 'usuario_rol', 'bitacora', 'users'] as $tabla) {
             $this->assertDatabaseCount($tabla, 1);
         }
+        self::assertSame(['administrador', Rol::SUPERADMINISTRADOR], Rol::orderBy('clave')->pluck('clave')->all());
     }
 
     public function test_no_adivina_usuario_y_puede_pedir_identificacion_explicita(): void
@@ -155,7 +157,7 @@ class InicializarInstitucionLocalTest extends TestCase
             ->expectsConfirmation(self::RESPALDO, 'yes')->expectsConfirmation(self::PRIVILEGIOS, 'yes')->assertFailed();
         self::assertSame('inactiva', $institucion->fresh()->estado);
         self::assertSame('Otra institución', $institucion->fresh()->nombre);
-        $this->assertDatabaseCount('roles', 0);
+        self::assertSame([Rol::SUPERADMINISTRADOR], Rol::pluck('clave')->all());
     }
 
     public function test_fallo_en_auditoria_revierte_todas_las_escrituras(): void
@@ -180,7 +182,7 @@ class InicializarInstitucionLocalTest extends TestCase
             ->expectsConfirmation(self::RESPALDO, 'yes')->expectsConfirmation(self::PRIVILEGIOS, 'yes')->assertSuccessful();
         self::assertSame('Nombre conservado', $rol->fresh()->nombre);
         self::assertSame('Descripción conservada', $permiso->fresh()->descripcion);
-        $this->assertDatabaseCount('roles', 1);
+        self::assertSame(['administrador', Rol::SUPERADMINISTRADOR], Rol::orderBy('clave')->pluck('clave')->all());
         $this->assertDatabaseCount('permisos', 1);
     }
 

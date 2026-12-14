@@ -7,6 +7,7 @@ use App\Models\Grupo;
 use App\Models\Inscripcion;
 use App\Models\Institucion;
 use App\Models\Requisito;
+use App\Models\Rol;
 use App\Models\Sesion;
 use App\Models\User;
 use App\Services\InscripcionService;
@@ -160,7 +161,7 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->get('/cursos/'.$this->curso->id)->assertOk()->assertSee('Ya tienes una inscripción en este grupo')->assertDontSee('name="confirmacion"', false);
         $this->get('/mi-cuenta')->assertOk()->assertSee('href="'.route('mis-cursos').'"', false)->assertDontSee('Panel de gestión');
         $this->get('/gestion/'.$this->institucion->id.'/cursos')->assertForbidden();
-        $this->assertDatabaseCount('roles', 1);
+        self::assertSame(['participante', Rol::SUPERADMINISTRADOR], Rol::orderBy('clave')->pluck('clave')->all());
         $this->assertDatabaseCount('permisos', 0);
     }
 
@@ -178,7 +179,7 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->rol->delete();
         $this->get('/cursos/'.$this->curso->id)->assertOk()->assertSee('todavía no ha habilitado las inscripciones gratuitas');
         $this->inscribir()->assertSessionHasErrors('inscripcion');
-        $this->assertDatabaseCount('roles', 0);
+        self::assertSame([Rol::SUPERADMINISTRADOR], Rol::pluck('clave')->all());
         $this->assertDatabaseCount('usuario_rol', 0);
         $this->assertDatabaseCount('inscripciones', 0);
         $this->assertDatabaseCount('bitacora', 0);

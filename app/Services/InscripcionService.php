@@ -37,7 +37,8 @@ final class InscripcionService
     {
         return DB::transaction(function () use ($actor, $cursoId, $grupoId): Inscripcion {
             $usuario = User::query()->lockForUpdate()->find($actor->getKey());
-            if (! $actor->exists || ! $usuario || $usuario->estado_cuenta !== 'activa') {
+            if (! $actor->exists || ! $usuario || $usuario->estado_cuenta !== 'activa'
+                || (int) $actor->version_acceso !== (int) $usuario->version_acceso) {
                 throw new AuthorizationException('Se requiere una cuenta activa.');
             }
             $participante = $this->perfilParticipante($usuario, true);
@@ -126,6 +127,10 @@ final class InscripcionService
             ->where('institucion_id', $institucionId)->when($bloquear, fn ($query) => $query->lockForUpdate())->first();
         if ($asignacion?->revocacionesVigentes()->when($bloquear, fn ($query) => $query->lockForUpdate())->first(['id'])) {
             throw ValidationException::withMessages(['inscripcion' => 'Tu rol de participante fue revocado en esta institución.']);
+        }
+        if (! $asignacion && $usuario->asignacionesGlobales()->whereNull('revocado_at')
+            ->when($bloquear, fn ($query) => $query->lockForUpdate())->first(['id'])) {
+            throw ValidationException::withMessages(['inscripcion' => 'El acceso institucional de esta cuenta requiere una asignación explícita.']);
         }
 
         return $asignacion;

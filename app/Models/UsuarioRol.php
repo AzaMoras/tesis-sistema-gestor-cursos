@@ -27,15 +27,21 @@ class UsuarioRol extends Pivot
             }
 
             $ids = [$asignacion->rol_id, $asignacion->getRawOriginal('rol_id')];
-            if (Rol::on($asignacion->getConnectionName())->whereKey($ids)->where('clave', Rol::RECEPCION_RETIRADA)->exists()) {
+            $claves = Rol::on($asignacion->getConnectionName())->whereKey($ids)
+                ->whereIn('clave', Rol::EXCLUIDOS_DEL_AMBITO_INSTITUCIONAL)->pluck('clave');
+            if ($claves->contains(Rol::RECEPCION_RETIRADA)) {
                 throw ValidationException::withMessages(['rol' => 'Recepción es un rol retirado y su asignación es solo histórica.']);
+            }
+            if ($claves->contains(Rol::SUPERADMINISTRADOR)) {
+                throw ValidationException::withMessages(['rol' => 'Superadministrador requiere una asignación global.']);
             }
         });
     }
 
     public static function filtrarVigentes(Builder $query): void
     {
-        $query->whereNotIn('usuario_rol.rol_id', Rol::query()->select('roles.id')->where('roles.clave', Rol::RECEPCION_RETIRADA));
+        $query->whereNotIn('usuario_rol.rol_id', Rol::query()->select('roles.id')
+            ->whereIn('roles.clave', Rol::EXCLUIDOS_DEL_AMBITO_INSTITUCIONAL));
         $query->whereNotExists(Inactivo::query()->vigentes(Inactivo::ACCESO_INSTITUCIONAL)->selectRaw('1')
             ->whereColumn('inactivos.institucion_id', 'usuario_rol.institucion_id')
             ->whereColumn('inactivos.registro_id', 'usuario_rol.user_id')->toBase());

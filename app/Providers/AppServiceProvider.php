@@ -2,12 +2,18 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\ReautenticacionGlobalReciente;
+use App\Policies\SuperadministradorPolicy;
 use App\Services\Soporte\MantenimientoRecuperacion;
 use App\Services\Soporte\ReglasOperacion;
+use App\Services\Soporte\RevocacionAcceso;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,7 +36,19 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::define('superadministracion.acceder', [SuperadministradorPolicy::class, 'acceder']);
+        Event::listen(Login::class, function (Login $evento): void {
+            if ($evento->guard === 'web' && request()->hasSession()) {
+                // Usa la versión que verificó el guard, aunque cambie antes de guardar la sesión.
+                request()->session()->put(RevocacionAcceso::VERSION_SESION, (int) $evento->user->version_acceso);
+                request()->session()->forget(ReautenticacionGlobalReciente::CLAVE);
+            }
+        });
+
         MantenimientoRecuperacion::registrarMetadatos();
+
+        RateLimiter::for('superadministracion-reautenticar', fn (Request $request) => Limit::perMinute(5)
+            ->by('superadministracion:'.$request->user()->getAuthIdentifier()));
 
         RateLimiter::for('inscripcion-gratuita', fn (Request $request) => [
             Limit::perMinute(10)->by('inscripcion-usuario:'.$request->user()->getAuthIdentifier())

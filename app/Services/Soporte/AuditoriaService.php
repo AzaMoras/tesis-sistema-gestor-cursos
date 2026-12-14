@@ -10,7 +10,7 @@ use LogicException;
 final class AuditoriaService
 {
     /** Se ejecuta dentro de la misma transacción de la operación auditada. */
-    public function registrar(?User $actor, int $institucionId, string $accion, Model $registro, array $detalles = []): void
+    public function registrar(?User $actor, ?int $institucionId, string $accion, Model $registro, array $detalles = []): void
     {
         if ($registro->getConnection()->transactionLevel() === 0 || ! $registro->exists) {
             throw new LogicException('La auditoría requiere un registro persistido dentro de una transacción.');

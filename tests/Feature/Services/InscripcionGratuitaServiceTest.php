@@ -12,10 +12,14 @@ use App\Models\Inscripcion;
 use App\Models\Institucion;
 use App\Models\ParticipanteRequisito;
 use App\Models\Requisito;
+use App\Models\Rol;
 use App\Models\UsuarioRol;
+use App\Services\AdministracionGlobalService;
+use App\Services\AdministracionUsuariosService;
 use App\Services\InscripcionService;
 use App\Services\Soporte\DecisionOperacionPendiente;
 use App\Services\Soporte\ReglasOperacion;
+use App\Services\SuperadministradoresService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
@@ -27,6 +31,28 @@ class InscripcionGratuitaServiceTest extends InscripcionPublicaTestCase
     private function inscribir(): Inscripcion
     {
         return app(InscripcionService::class)->inscribirGratuita($this->usuario, $this->curso->id, $this->grupo->id);
+    }
+
+    public function test_superadministrador_solo_puede_inscribirse_con_asignacion_institucional_explicita(): void
+    {
+        $clave = 'Aa1!'.bin2hex(random_bytes(16));
+        $actor = app(SuperadministradoresService::class)->inicializar(
+            'Administrador de prueba', 'alta-global@example.test', $clave, $clave,
+        );
+        app(AdministracionGlobalService::class)->cambiarRolGlobal($actor, $this->usuario->id, true);
+        $this->usuario->refresh();
+        try {
+            $this->inscribir();
+            self::fail('La inscripción no debe otorgarle un rol a su propio actor global.');
+        } catch (ValidationException $error) {
+            self::assertArrayHasKey('inscripcion', $error->errors());
+            $this->assertDatabaseMissing('usuario_rol', ['user_id' => $this->usuario->id, 'rol_id' => $this->rol->id]);
+            $this->assertDatabaseCount('inscripciones', 0);
+        }
+        app(AdministracionUsuariosService::class)->cambiarRolDesdeGlobal(
+            $actor, $this->institucion->id, $this->usuario->id, 'participante', true,
+        );
+        self::assertSame('confirmada', $this->inscribir()->estado);
     }
 
     public function test_vinculacion_inscripcion_y_auditorias_se_guardan_juntas(): void
@@ -43,7 +69,7 @@ class InscripcionGratuitaServiceTest extends InscripcionPublicaTestCase
             'institucion_id' => $this->institucion->id, 'asignado_por' => $this->usuario->id]);
         $this->assertDatabaseHas('bitacora', ['accion' => 'usuario_rol.autovincular_participante', 'usuario_id' => $this->usuario->id]);
         $this->assertDatabaseHas('bitacora', ['accion' => 'inscripciones.crear', 'usuario_id' => $this->usuario->id, 'registro_id' => $inscripcion->id]);
-        $this->assertDatabaseCount('roles', 1);
+        self::assertSame(['participante', Rol::SUPERADMINISTRADOR], Rol::orderBy('clave')->pluck('clave')->all());
         $this->assertDatabaseCount('rol_permiso', 0);
     }
 
