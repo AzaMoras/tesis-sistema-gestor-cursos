@@ -5,7 +5,7 @@
 @section('gestion')
     <a class="panel-enlace-secundario" href="{{ route('gestion.usuarios.index', $institucion) }}"><x-icon name="arrow-left" :size="17" />Volver al listado de usuarios</a>
     <div class="panel-formulario">
-        <p class="gestion-aviso" id="alta-efecto">La persona establece su primera contraseña mediante recuperación en desarrollo. Usa un correo que no tenga una cuenta registrada.</p>
+        <p class="gestion-aviso" id="alta-efecto">La persona recibirá una invitación para verificar su correo y establecer su contraseña. Usa un correo que no tenga una cuenta registrada.</p>
         @if ($roles->isEmpty())
             <p class="panel-tarjeta panel-vacio">Los roles de personal todavía no están configurados.</p>
         @else

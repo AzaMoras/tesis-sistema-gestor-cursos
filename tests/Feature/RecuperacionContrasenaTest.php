@@ -112,8 +112,9 @@ final class RecuperacionContrasenaTest extends ServiceTestCase
         $this->assertCount(1, $this->bandeja()->messages());
     }
 
-    public function test_el_personal_creado_en_desarrollo_establece_su_primera_contrasena_con_recuperacion(): void
+    public function test_el_personal_pendiente_no_recibe_tokens_de_recuperacion(): void
     {
+        config(['invitaciones.enabled' => true]);
         $this->grant($this->admin, AdministracionUsuariosService::PERMISO);
         $this->role('coordinador');
         $personal = app(AdministracionUsuariosService::class)->crearPersonal(
@@ -123,12 +124,13 @@ final class RecuperacionContrasenaTest extends ServiceTestCase
         $this->post('/olvide-mi-contrasena', ['email' => $personal->email])->assertStatus(303);
         $this->trabajar();
         $this->trabajar();
-        $mensaje = $this->bandeja()->messages()->sole()->getOriginalMessage();
-        self::assertSame($personal->email, $mensaje->getTo()[0]->getAddress());
-        self::assertSame(1, preg_match('~http://aula\.example\.test/restablecer-contrasena#(\S+)~', $mensaje->getTextBody(), $coincidencias));
-        $this->post('/restablecer-contrasena', $this->datos($personal->email, rawurldecode($coincidencias[1])))->assertStatus(303);
-        $this->post('/login', ['email' => $personal->email, 'password' => 'UnaClaveNueva!84'])->assertRedirect('/mi-cuenta');
+        $this->assertDatabaseCount('password_reset_tokens', 0);
+        $asunto = $this->bandeja()->messages()->sole()->getOriginalMessage()->getSubject();
+        self::assertSame('Activa tu cuenta en Aula Verde', $asunto);
+        $this->post('/restablecer-contrasena', $this->datos($personal->email, $this->codigo($personal)))
+            ->assertSessionHasErrors('codigo');
         self::assertNull($personal->fresh()->email_verified_at);
+        self::assertTrue($personal->fresh()->activacion_pendiente);
         self::assertSame(['coordinador'], $personal->rolesEnInstitucion($this->institucion->id)->pluck('clave')->all());
     }
 

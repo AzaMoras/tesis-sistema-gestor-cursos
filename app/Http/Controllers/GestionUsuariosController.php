@@ -69,7 +69,7 @@ final class GestionUsuariosController extends Controller
             throw $error->redirectTo($request->destinoFormulario());
         }
 
-        return redirect()->route('gestion.usuarios.show', [$institucion, $usuario])->with('status', 'Cuenta de personal registrada.');
+        return redirect()->route('gestion.usuarios.show', [$institucion, $usuario])->with('status', 'Cuenta registrada. Invitación en proceso de envío.');
     }
 
     public function confirmar(Request $request): View

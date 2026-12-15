@@ -7,28 +7,40 @@ use Illuminate\Support\Facades\DB;
 
 final class CuotasRecuperacion
 {
-    /** @param  array<string, array{int, int}>  $limites  Máximo y duración en segundos por clave. */
-    public function reservar(array $limites): bool
+    /**
+     * @param  array<string, array{int, int}>  $limites  Máximo y duración en segundos por clave.
+     * @param  list<array{int, int, list<string>}>  $presupuestos  Máximo, duración y claves que comparten el presupuesto.
+     */
+    public function reservar(array $limites, array $presupuestos = []): bool
     {
         if (random_int(1, 20) === 1) {
             $this->limpiarVencidas(100);
         }
-        ksort($limites);
+        $ventanas = array_map(fn (array $limite) => $limite[1], $limites);
+        foreach ($presupuestos as [, $duracion, $ambitos]) {
+            $ventanas += array_fill_keys($ambitos, $duracion);
+        }
+        ksort($ventanas);
 
-        return DB::transaction(function () use ($limites): bool {
+        return DB::transaction(function () use ($limites, $presupuestos, $ventanas): bool {
             $ahora = now()->timestamp;
-            $actualizaciones = [];
-            foreach ($limites as $ambito => [$maximo, $duracion]) {
-                [$clave, $intentos] = $this->obtener($ambito, $ahora, $duracion);
-                if (count($intentos) >= $maximo) {
+            $filas = [];
+            foreach ($ventanas as $ambito => $duracion) {
+                $filas[$ambito] = $this->obtener($ambito, $ahora, $duracion);
+                if (isset($limites[$ambito]) && count($filas[$ambito][1]) >= $limites[$ambito][0]) {
                     return false;
                 }
-
-                $actualizaciones[] = [$clave, [...$intentos, $ahora], $ahora + $duracion];
+            }
+            foreach ($presupuestos as [$maximo, , $ambitos]) {
+                $usado = array_sum(array_map(fn (string $ambito) => count($filas[$ambito][1]), $ambitos));
+                if ($usado >= $maximo) {
+                    return false;
+                }
             }
 
-            foreach ($actualizaciones as [$clave, $intentos, $vence]) {
-                $this->actualizar($clave, $intentos, $vence);
+            foreach ($limites as $ambito => [, $duracion]) {
+                [$clave, $intentos] = $filas[$ambito];
+                $this->actualizar($clave, [...$intentos, $ahora], $ahora + $duracion);
             }
 
             return true;

@@ -30,6 +30,7 @@ class AdministracionUsuariosServiceTest extends ServiceTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['invitaciones.enabled' => true]);
         $this->usuarios = app(AdministracionUsuariosService::class);
     }
 
@@ -43,7 +44,8 @@ class AdministracionUsuariosServiceTest extends ServiceTestCase
 
         self::assertSame('Nombre Coordinación', $coordinador->name);
         self::assertSame('coordinacion@example.test', $coordinador->email);
-        self::assertSame('activa', $coordinador->estado_cuenta);
+        self::assertSame('pendiente', $coordinador->estado_cuenta);
+        self::assertTrue($coordinador->activacion_pendiente);
         self::assertNull($coordinador->email_verified_at);
         self::assertNotSame($coordinador->password, $instructor->password);
         self::assertArrayNotHasKey('password', $coordinador->toArray());
@@ -55,7 +57,7 @@ class AdministracionUsuariosServiceTest extends ServiceTestCase
         self::assertNull($instructor->email_verified_at);
         self::assertSame(['coordinador'], $coordinador->rolesEnInstitucion($this->institucion->id)->pluck('clave')->all());
         self::assertFalse($instructor->rolesEnInstitucion($this->otraInstitucion->id)->exists());
-        $auditoria = Bitacora::where('registro_id', $coordinador->id)->sole();
+        $auditoria = Bitacora::where('entidad', 'users')->where('registro_id', $coordinador->id)->sole();
         self::assertSame('usuarios.crear_personal', $auditoria->accion);
         self::assertSame($this->admin->id, $auditoria->usuario_id);
         self::assertSame(['rol', 'asignacion_id'], array_keys($auditoria->detalles_json));
@@ -168,7 +170,7 @@ class AdministracionUsuariosServiceTest extends ServiceTestCase
         $this->autorizarAdmin();
         $this->role('coordinador');
         $this->app->detectEnvironment(fn () => 'production');
-        config(['recuperacion.enabled' => true, 'auth.verification.enabled' => true]);
+        config(['invitaciones.enabled' => false, 'recuperacion.enabled' => true, 'auth.verification.enabled' => true]);
 
         self::assertFalse($this->usuarios->altaPersonalDisponible());
         $this->rejects(fn () => $this->usuarios->crearPersonal($this->admin, $this->institucion->id, 'Personal', 'personal@example.test', 'coordinador'), AuthorizationException::class);

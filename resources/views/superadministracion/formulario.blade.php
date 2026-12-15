@@ -4,7 +4,7 @@
 @section('gestion')
     <div class="panel-tarjeta panel-formulario">
         @if ($esCuenta && ! $registro)
-            <p class="gestion-aviso">La persona podrá establecer su contraseña mediante el flujo de recuperación.</p>
+            <p class="gestion-aviso">La persona recibirá una invitación para verificar su correo y establecer su contraseña.</p>
         @elseif ($esCuenta)
             <p class="gestion-aviso">Cambiar el correo cierra las sesiones y deja pendiente su verificación.</p>
         @endif

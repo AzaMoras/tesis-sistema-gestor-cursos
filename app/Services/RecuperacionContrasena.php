@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\EnviarRecuperacion;
 use App\Jobs\PrepararRecuperacion;
 use App\Models\User;
+use App\Services\Soporte\CorreoDeCuenta;
 use App\Services\Soporte\CuotasRecuperacion;
 use App\Services\Soporte\RevocacionAcceso;
 use Closure;
@@ -24,6 +25,7 @@ final class RecuperacionContrasena
     public function __construct(
         private readonly CuotasRecuperacion $cuotas,
         private readonly RevocacionAcceso $acceso,
+        private readonly CorreoDeCuenta $correoDeCuenta,
     ) {}
 
     public function solicitar(#[\SensitiveParameter] string $correo): void
@@ -91,24 +93,18 @@ final class RecuperacionContrasena
             return;
         }
 
-        $usuario = User::query()->where('estado_cuenta', 'activa')->find($id);
+        $usuario = User::query()->where('estado_cuenta', 'activa')->where('activacion_pendiente', false)->find($id);
         if ($usuario === null || $usuario->email !== $correo || ! Password::broker('users')->tokenExists($usuario, $token)) {
             return;
         }
 
-        $origen = rtrim((string) config('app.url'), '/');
-        $partes = parse_url($origen);
-        if (! $partes || empty($partes['host']) || array_intersect(['user', 'pass', 'query', 'fragment'], array_keys($partes))
-            || ! in_array($partes['scheme'] ?? null, app()->isProduction() ? ['https'] : ['http', 'https'], true)) {
+        $origen = CorreoDeCuenta::origenPublico();
+        if ($origen === null) {
             throw new \RuntimeException('El origen público de recuperación no es válido.');
         }
 
-        if (! $this->cuotas->reservar([
+        if (! $this->correoDeCuenta->reservarEntrega('recuperacion', [
             'entrega-correo:'.mb_strtolower($correo) => [1, config('auth.passwords.users.throttle')],
-            'entrega-cinco-minutos' => [config('recuperacion.entregas_cinco_minutos'), 300],
-            'entrega-hora' => [config('recuperacion.entregas_hora'), 3600],
-            'entrega-seis-horas' => [config('recuperacion.entregas_seis_horas'), 21600],
-            'entrega-dia' => [config('recuperacion.entregas_dia'), 86400],
         ])) {
             return;
         }
@@ -116,7 +112,7 @@ final class RecuperacionContrasena
         // La reserva puede esperar a otros workers mientras cambia la cuenta.
         $usuario = $usuario->fresh();
         if ($caduca <= now()->timestamp || $usuario === null || $usuario->estado_cuenta !== 'activa'
-            || $usuario->trashed() || $usuario->email !== $correo
+            || $usuario->activacion_pendiente || $usuario->trashed() || $usuario->email !== $correo
             || ! Password::broker('users')->tokenExists($usuario, $token)) {
             return;
         }
@@ -156,6 +152,7 @@ final class RecuperacionContrasena
                 'id' => $usuario->id,
                 'email' => $usuario->email,
                 'estado_cuenta' => 'activa',
+                'activacion_pendiente' => false,
                 'token' => $datos['token'],
                 'password' => $contrasena,
             ], function (User $usuario, #[\SensitiveParameter] string $password): void {
@@ -168,6 +165,7 @@ final class RecuperacionContrasena
 
     private function bloquearActiva(int $id): ?User
     {
-        return User::query()->whereKey($id)->where('estado_cuenta', 'activa')->lockForUpdate()->first();
+        return User::query()->whereKey($id)->where('estado_cuenta', 'activa')
+            ->where('activacion_pendiente', false)->lockForUpdate()->first();
     }
 }

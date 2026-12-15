@@ -35,6 +35,7 @@ final class AdministracionUsuariosService
         private readonly AutorizacionInstitucional $acceso,
         private readonly AuditoriaService $auditoria,
         private readonly SuperadministradoresService $superadministradores,
+        private readonly InvitacionesCuenta $invitaciones,
     ) {}
 
     public function autorizar(User $actor, int $institucionId): User
@@ -64,23 +65,18 @@ final class AdministracionUsuariosService
 
     public function altaPersonalDisponible(): bool
     {
-        return app()->environment(['local', 'testing']);
+        return $this->invitaciones->disponible();
     }
 
     public function altaGlobalDisponible(): bool
     {
-        return $this->altaPersonalDisponible() && config('recuperacion.enabled');
+        return $this->altaPersonalDisponible();
     }
 
-    /** El titular establece la contraseña con el flujo de recuperación habilitado. */
     public function crearPersonal(User $actor, int $institucionId, string $nombre, string $correo, string $claveRol, ?string $especialidad = null): User
     {
-        if (! $this->altaPersonalDisponible()) {
-            throw new AuthorizationException('El alta de personal requiere el flujo de invitación y verificación de correo.');
-        }
-
         try {
-            return DB::transaction(function () use ($actor, $institucionId, $nombre, $correo, $claveRol, $especialidad): User {
+            return $this->invitaciones->conEmision(function () use ($actor, $institucionId, $nombre, $correo, $claveRol, $especialidad): User {
                 $actor = $this->administradorBloqueado($actor, $institucionId);
                 $datos = Validator::make([
                     'nombre' => trim($nombre), 'correo' => Str::lower(trim($correo)), 'rol' => $claveRol,
@@ -96,7 +92,7 @@ final class AdministracionUsuariosService
                     throw $this->correoNoDisponible();
                 }
 
-                $usuario = $this->crearCuentaParaRecuperacionLocal($datos['nombre'], $datos['correo']);
+                $usuario = $this->crearCuentaPendiente($datos['nombre'], $datos['correo']);
                 $asignacion = $this->crearAsignacion($usuario, $actor, $institucionId, $rol);
                 $this->auditoria->registrar($actor, $institucionId, 'usuarios.crear_personal', $usuario, [
                     'rol' => $rol->clave, 'asignacion_id' => $asignacion->id,
@@ -105,9 +101,10 @@ final class AdministracionUsuariosService
                     $instructor = $usuario->instructor()->make(['especialidad' => $datos['especialidad']]);
                     $this->validarInstructor($actor, $asignacion, $instructor);
                 }
+                $this->invitaciones->emitirBloqueada($actor, $usuario, $asignacion);
 
                 return $usuario;
-            }, 3);
+            });
         } catch (UniqueConstraintViolationException $error) {
             if (User::withTrashed()->paraCorreoNormalizado(Str::lower(trim($correo)))->exists()) {
                 throw $this->correoNoDisponible();
@@ -117,11 +114,11 @@ final class AdministracionUsuariosService
         }
     }
 
-    private function crearCuentaParaRecuperacionLocal(string $nombre, string $correo): User
+    private function crearCuentaPendiente(string $nombre, string $correo): User
     {
-        // La futura invitación tendrá su propia transición y verificará el correo antes de activar la cuenta.
         $usuario = new User(['name' => $nombre, 'email' => $correo, 'password' => Str::random(64)]);
-        $usuario->estado_cuenta = 'activa';
+        $usuario->estado_cuenta = 'pendiente';
+        $usuario->activacion_pendiente = true;
         $usuario->email_verified_at = null;
         $usuario->save();
 
@@ -130,22 +127,35 @@ final class AdministracionUsuariosService
 
     public function crearCuentaDesdeGlobal(User $actor, string $nombre, string $correo): User
     {
-        return $this->superadministradores->protegerAltaOCatalogo($actor, function (User $responsable) use ($nombre, $correo): User {
-            if (! $this->altaGlobalDisponible()) {
-                throw new AuthorizationException('El alta requiere un entorno local con recuperación de contraseña habilitada.');
-            }
-            if (User::withTrashed()->paraCorreoNormalizado($correo)->exists()) {
-                throw $this->correoNoDisponible();
-            }
-            try {
-                $usuario = $this->crearCuentaParaRecuperacionLocal($nombre, $correo);
-            } catch (UniqueConstraintViolationException) {
-                throw $this->correoNoDisponible();
-            }
-            $this->auditoria->registrar($responsable, null, 'superadministracion.cuenta_crear', $usuario);
+        return $this->invitaciones->conEmision(function () use ($actor, $nombre, $correo): User {
+            return $this->superadministradores->protegerAltaOCatalogo($actor, function (User $responsable) use ($nombre, $correo): User {
+                $correo = Str::lower(trim($correo));
+                if (User::withTrashed()->paraCorreoNormalizado($correo)->exists()) {
+                    throw $this->correoNoDisponible();
+                }
+                try {
+                    $usuario = $this->crearCuentaPendiente($nombre, $correo);
+                } catch (UniqueConstraintViolationException) {
+                    throw $this->correoNoDisponible();
+                }
+                $this->auditoria->registrar($responsable, null, 'superadministracion.cuenta_crear', $usuario);
+                $this->invitaciones->emitirBloqueada($responsable, $usuario);
 
-            return $usuario;
+                return $usuario;
+            });
         });
+    }
+
+    public function reenviarInvitacion(User $actor, int $institucionId, int $usuarioId): void
+    {
+        $this->invitaciones->conEmision(fn () => $this->gestionarUsuario($actor, $institucionId, $usuarioId,
+            fn (User $responsable, User $usuario) => $this->invitaciones->reenviarBloqueada($responsable, $usuario, $institucionId)));
+    }
+
+    public function revocarInvitacion(User $actor, int $institucionId, int $usuarioId): void
+    {
+        $this->gestionarUsuario($actor, $institucionId, $usuarioId,
+            fn (User $responsable, User $usuario) => $this->invitaciones->revocarBloqueada($responsable, $usuario, $institucionId));
     }
 
     public function asignarRol(User $actor, int $institucionId, int $usuarioId, string $claveRol): UsuarioRol
@@ -195,6 +205,7 @@ final class AdministracionUsuariosService
             return false;
         }
         $baja = $this->registrarBaja($actor, $institucionId, Inactivo::ASIGNACION_DE_ROL, $asignacion->id, $motivo);
+        $this->invitaciones->invalidarBloqueada($actor, $usuario, 'rol_revocado', $institucionId, $asignacion->id);
         $this->auditoria->registrar($actor, $institucionId, 'usuarios.rol_revocar', $asignacion, [
             'usuario_id' => $usuario->id, 'rol' => $rol->clave, 'baja_id' => $baja->id,
         ]);
@@ -226,6 +237,7 @@ final class AdministracionUsuariosService
                 return;
             }
             $baja = $this->registrarBaja($actor, $institucionId, Inactivo::ACCESO_INSTITUCIONAL, $usuario->id, $motivo);
+            $this->invitaciones->invalidarBloqueada($actor, $usuario, 'acceso_suspendido', $institucionId);
             $this->auditoria->registrar($actor, $institucionId, 'usuarios.acceso_suspender', $usuario, ['baja_id' => $baja->id]);
         });
     }
