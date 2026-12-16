@@ -68,7 +68,7 @@ final class AdministracionGlobalTest extends ServiceTestCase
 
     public function test_alta_y_edicion_de_instituciones_y_cuentas_con_bitacora(): void
     {
-        config(['recuperacion.enabled' => true]);
+        config(['invitaciones.enabled' => true, 'recuperacion.enabled' => false]);
         $this->confirmar($this->global);
         $ruta = self::BASE.'/instituciones';
         $datos = ['nombre' => 'Institución virtual', 'slug' => 'institucion-virtual', 'correo_contacto' => 'info@example.test'] + self::CONFIRMAR;
@@ -84,6 +84,9 @@ final class AdministracionGlobalTest extends ServiceTestCase
         $id = $this->postJson($ruta, $datos)->assertCreated()->json('id');
         $this->postJson($ruta, $datos)->assertUnprocessable()->assertJsonValidationErrors('correo');
         $usuario = User::findOrFail($id);
+        self::assertSame('pendiente', $usuario->estado_cuenta);
+        self::assertTrue($usuario->activacion_pendiente);
+        $this->assertDatabaseHas('invitaciones_cuenta', ['user_id' => $id, 'asignacion_id' => null]);
         self::assertNull($usuario->email_verified_at);
         self::assertFalse($usuario->instituciones()->exists());
         $token = Password::broker('users')->createToken($usuario);

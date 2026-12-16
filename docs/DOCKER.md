@@ -262,6 +262,74 @@ Queda pendiente incorporar a la memoria LaTeX el uso de Mailpit como
 capturador local y de Brevo como relay SMTP del ensayo, junto con las evidencias
 y los límites de la validación.
 
+### Ensayo aislado de invitaciones con MariaDB y Mailpit
+
+`compose.invitaciones-prueba.yaml` usa el proyecto `aula57-invitaciones-prueba`,
+MariaDB 11.8.9, Mailpit y puertos de loopback `8570` y `8571`. Crea sus propios
+volúmenes y usa el código de trabajo mediante montajes de solo lectura. Las
+imágenes base locales de PHP y Nginx se pueden indicar con `AULA57_APP_IMAGE`
+y `AULA57_NGINX_IMAGE`. El host debe tener `public/build/manifest.json`
+generado y Node 22 o posterior para el recorrido HTTP.
+
+Desde PowerShell, crea un archivo efímero en el directorio ignorado
+`storage/framework/testing`. Conserva los valores en ese archivo y ejecuta el
+ensayo en una base vacía.
+
+```powershell
+$dir = 'storage/framework/testing'
+New-Item -ItemType Directory -Path $dir -Force | Out-Null
+$archivo = Join-Path $dir 'issue57-compose.env'
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$rng.Dispose()
+Set-Content -LiteralPath $archivo -Value @(
+  ('AULA57_TEST_KEY=base64:' + [Convert]::ToBase64String($bytes)),
+  ('AULA57_TEST_DB_PASSWORD=' + [guid]::NewGuid().ToString('N'))
+)
+$ensayo = @('--env-file', $archivo, '-p', 'aula57-invitaciones-prueba', '-f', 'compose.invitaciones-prueba.yaml')
+docker compose @ensayo up -d --wait
+docker compose @ensayo exec -T app php tests/Integration/preparar-invitaciones-mailpit.php
+docker compose @ensayo --profile worker up -d --wait worker
+node tests/Integration/invitaciones-mailpit.mjs
+
+'CREATE DATABASE aula_test_issue57_concurrencia CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin;' |
+  docker compose @ensayo exec -T db sh -ec 'export MYSQL_PWD=$MARIADB_ROOT_PASSWORD; exec mariadb -uroot'
+docker compose @ensayo exec -T app sh -ec 'export ISSUE57_DB_PASSWORD=$DB_PASSWORD ISSUE57_APP_KEY=$APP_KEY ISSUE57_DB_NAME=aula_test_issue57_concurrencia; exec php tests/Integration/invitaciones-mariadb.php'
+```
+
+El recorrido usa direcciones `example.test` y comprueba alta, recepción,
+reenvío con reautenticación, rechazo del enlace previo, activación e inicio de
+sesión. Verifica MIME multipart, destino directo con fragmento y ausencia de
+recursos remotos en el HTML. Para terminar, comprueba el nombre del proyecto,
+ejecuta `docker compose @ensayo --profile worker down --volumes` y elimina solo el archivo
+efímero de ese ensayo. Verifica los contenedores y volúmenes del proyecto
+principal antes y después.
+
+### Actualizar Docker principal de 39 a 40 migraciones
+
+Este procedimiento corresponde a una ventana posterior autorizada sobre
+`aula-verde-local`. Conserva `ACCOUNT_INVITATIONS_ENABLED=false` en
+`.docker/local/app-mariadb.env` durante toda la actualización. PHP y
+`mail-worker` reciben ese mismo archivo. En ejecución PHP local fuera de
+Docker, el equivalente es `.env`, con la misma configuración que cualquier
+worker ejecutado desde ese checkout.
+
+1. Verifica `docker compose --profile mail config --quiet`, los identificadores de imágenes y contenedores y el volumen `aula-verde-local_mariadb`. Comprueba que la versión anterior tiene 39 migraciones aplicadas y registra el conteo real de usuarios, la asignación global vigente del Superadministrador de Aza y la marca de inicialización. Conserva los identificadores y resultados en un archivo privado sin credenciales.
+2. Sigue el [procedimiento de respaldo local](#respaldo-y-restauración-local). Genera un respaldo nuevo con las escrituras detenidas y restaura una copia de ensayo en un volumen independiente, con worker y SMTP deshabilitados. En esa copia confirma que la migración conserva cuentas, contraseñas, asignaciones, la inicialización global y los triggers de recuperación. Determina la ventana según el tiempo observado y el tamaño real de las tablas.
+3. Construye las imágenes aprobadas de `app`, `mail-worker` y `nginx` antes de sustituir los contenedores. En la ventana pausa el ingreso y las escrituras, incluido el worker. Mantén MariaDB y su volumen. Actualiza el registro de conteos e identificadores una vez pausadas las escrituras. Comprueba con `migrate:status` desde la nueva imagen que la única migración pendiente sea `2026_12_15_000001_add_invitaciones_cuenta`.
+4. Ejecuta `docker compose --profile mail run --rm --no-deps app php artisan migrate --force`. Comprueba 40 migraciones aplicadas, los mismos conteos e identificadores registrados antes de la pausa, el mismo volumen y los triggers `recuperar_usuario_actualizado`, `recuperar_usuario_eliminado` e `invitacion_usuario_actualizado`. Confirma que las cuentas preexistentes mantienen `activacion_pendiente=false`.
+5. Recrea PHP, worker y Nginx desde la misma revisión con `docker compose --profile mail up -d --no-deps --force-recreate app mail-worker nginx`. Comprueba `/up` y verifica en ambos procesos, sin volcar el entorno, la bandera apagada, versión de código, presencia de `pcntl` y conexión esperada de cola. Aza verifica su inicio de sesión y acceso global. Conserva la base actual y el historial de inicialización.
+6. Si hay un fallo, mantén las escrituras en pausa, revisa qué DDL confirmó MariaDB y diagnostica con una copia restaurada. La reversión se bloquea si existen invitaciones o cuentas pendientes. Recupera con una versión corregida o el respaldo verificado, con revisión del equipo. Después de emitir invitaciones, mantén disponible el control de activación aunque deshabilites temporalmente los envíos.
+
+Para habilitar invitaciones en otra ventana aprobada, verifica primero el
+SMTP y el origen público. Cambia `ACCOUNT_INVITATIONS_ENABLED=true` en el
+archivo compartido y recrea juntos PHP y el worker. Reiniciar los contenedores
+sin recrearlos conserva el entorno que recibieron al crearse. Repite la
+comprobación de la bandera desde ambos procesos. En una instalación nueva las
+plantillas `.env.example`, `.env.docker.example` y `.env.production.example`
+parten de `false`.
+
 ### Scheduler de recuperación
 
 El mantenimiento de recuperación se ejecuta cada 15 minutos si hay un

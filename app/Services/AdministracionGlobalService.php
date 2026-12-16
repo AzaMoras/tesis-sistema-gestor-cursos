@@ -18,6 +18,7 @@ final class AdministracionGlobalService
         private readonly SuperadministradoresService $proteccion,
         private readonly AuditoriaService $auditoria,
         private readonly RevocacionAcceso $acceso,
+        private readonly InvitacionesCuenta $invitaciones,
     ) {}
 
     public function guardarInstitucion(User $actor, ?int $id, array $datos): Institucion
@@ -42,7 +43,7 @@ final class AdministracionGlobalService
 
     public function editarCuenta(User $actor, int $id, string $nombre, string $correo): void
     {
-        $this->proteccion->protegerCambio($actor, $id, 'cuenta_editar', function (User $usuario) use ($nombre, $correo): ?array {
+        $this->proteccion->protegerCambio($actor, $id, 'cuenta_editar', function (User $usuario, User $responsable) use ($nombre, $correo): ?array {
             $this->exigirCuentaDisponible($usuario);
             $usuario->fill(['name' => $nombre, 'email' => $correo]);
             if (! $usuario->isDirty()) {
@@ -55,6 +56,7 @@ final class AdministracionGlobalService
                         throw $this->correoOcupado();
                     }
                     $usuario->email_verified_at = null;
+                    $this->invitaciones->invalidarBloqueada($responsable, $usuario, 'correo_modificado');
                     $this->acceso->revocar($usuario);
                 } else {
                     $usuario->saveOrFail();
@@ -70,10 +72,13 @@ final class AdministracionGlobalService
     public function cambiarEstado(User $actor, int $id, bool $activar, ?string $motivo = null): void
     {
         $this->proteccion->protegerCambio($actor, $id, $activar ? 'cuenta_activar' : 'cuenta_desactivar',
-            function (User $usuario) use ($activar, $motivo): ?array {
+            function (User $usuario, User $responsable) use ($activar, $motivo): ?array {
                 $this->exigirCuentaDisponible($usuario);
                 $anterior = $usuario->estado_cuenta;
-                $estado = $activar ? 'activa' : 'inactiva';
+                if ($activar && $usuario->activacion_pendiente && $anterior !== 'inactiva') {
+                    throw ValidationException::withMessages(['estado' => 'La persona debe completar la activación mediante su invitación.']);
+                }
+                $estado = $activar ? ($usuario->activacion_pendiente ? 'pendiente' : 'activa') : 'inactiva';
                 if ($anterior === $estado) {
                     return null;
                 }
@@ -81,11 +86,31 @@ final class AdministracionGlobalService
                 if ($activar) {
                     $usuario->saveOrFail();
                 } else {
+                    $this->invitaciones->invalidarBloqueada($responsable, $usuario, 'cuenta_suspendida');
                     $this->acceso->revocar($usuario);
                 }
 
                 return ['estado_anterior' => $anterior, 'estado_nuevo' => $estado, 'motivo' => $motivo];
             });
+    }
+
+    public function reenviarInvitacion(User $actor, int $id): void
+    {
+        $this->invitaciones->conEmision(fn () => $this->proteccion->protegerCambio($actor, $id, 'invitacion_reenviar',
+            function (User $usuario, User $responsable): ?array {
+                $this->invitaciones->reenviarBloqueada($responsable, $usuario);
+
+                return null;
+            }));
+    }
+
+    public function revocarInvitacion(User $actor, int $id): void
+    {
+        $this->proteccion->protegerCambio($actor, $id, 'invitacion_revocar', function (User $usuario, User $responsable): ?array {
+            $this->invitaciones->revocarBloqueada($responsable, $usuario);
+
+            return null;
+        });
     }
 
     public function cambiarRolGlobal(User $actor, int $id, bool $asignar, ?string $motivo = null): void
@@ -95,7 +120,7 @@ final class AdministracionGlobalService
                 $this->exigirCuentaDisponible($usuario);
                 $rolId = Rol::query()->where('clave', Rol::SUPERADMINISTRADOR)->value('id');
                 $asignacion = $usuario->asignacionesGlobales()->where('rol_id', $rolId)->lockForUpdate()->first();
-                if ($asignar && $usuario->estado_cuenta !== 'activa') {
+                if ($asignar && ($usuario->estado_cuenta !== 'activa' || $usuario->activacion_pendiente)) {
                     throw ValidationException::withMessages(['usuario' => 'La cuenta debe estar activa para recibir el rol global.']);
                 }
                 if ($asignar === ($asignacion !== null && $asignacion->revocado_at === null)) {
@@ -108,6 +133,9 @@ final class AdministracionGlobalService
                 }
                 $asignacion->saveOrFail();
 
+                if (! $asignar) {
+                    $this->invitaciones->invalidarBloqueada($responsable, $usuario, 'rol_global_revocado');
+                }
                 $this->acceso->revocar($usuario);
                 Password::broker('users')->deleteToken($usuario);
 

@@ -16,7 +16,7 @@ Route::prefix('administracion-global')->name('superadministracion.')
         Route::get('cuentas/{usuario}', [PanelGlobalController::class, 'detalleCuenta'])->whereNumber('usuario')->name('cuentas.detalle');
         Route::get('cuentas/{usuario}/editar', [PanelGlobalController::class, 'formularioCuenta'])->whereNumber('usuario')->name('cuentas.formulario');
         Route::get('cuentas/{usuario}/confirmar/{operacion}', [PanelGlobalController::class, 'confirmarCuenta'])
-            ->whereNumber('usuario')->whereIn('operacion', ['activar', 'desactivar', 'asignar-global', 'revocar-global'])->name('cuentas.confirmar');
+            ->whereNumber('usuario')->whereIn('operacion', ['activar', 'desactivar', 'asignar-global', 'revocar-global', 'reenviar-invitacion'])->name('cuentas.confirmar');
         Route::get('cuentas/{usuario}/asignar-rol', [PanelGlobalController::class, 'prepararRol'])->whereNumber('usuario')->name('roles.preparar');
         Route::get('instituciones', [PanelGlobalController::class, 'instituciones'])->name('instituciones.index');
         Route::get('instituciones/nueva', [PanelGlobalController::class, 'formularioInstitucion'])->name('instituciones.nueva');
@@ -32,6 +32,7 @@ Route::prefix('administracion-global')->name('superadministracion.')
             Route::patch('cuentas/{usuario}', 'editarCuenta')->whereNumber('usuario')->name('cuentas.editar');
             Route::post('cuentas/{usuario}/activar', 'cambiarEstado')->whereNumber('usuario')->name('cuentas.activar');
             Route::post('cuentas/{usuario}/desactivar', 'cambiarEstado')->whereNumber('usuario')->name('cuentas.desactivar');
+            Route::post('cuentas/{usuario}/reenviar-invitacion', 'reenviarInvitacion')->whereNumber('usuario')->name('cuentas.reenviar-invitacion');
             Route::post('instituciones', 'guardarInstitucion')->name('instituciones.crear');
             Route::patch('instituciones/{institucion}', 'guardarInstitucion')->whereNumber('institucion')->name('instituciones.editar');
             Route::post('cuentas/{usuario}/roles/superadministrador', 'cambiarRolGlobal')->whereNumber('usuario')->name('roles.global.asignar');

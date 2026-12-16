@@ -16,6 +16,9 @@
             <dl class="panel-datos">
                 <div><dt>Correo</dt><dd>{{ $usuario->email }}</dd></div>
                 <div><dt>Estado</dt><dd>@include('gestion.usuarios.estado-global')</dd></div>
+                @if ($usuario->activacion_pendiente && ! $usuario->trashed() && $usuario->ultimaInvitacion)
+                    <div><dt>Invitación</dt><dd><x-estado-invitacion :usuario="$usuario" /></dd></div>
+                @endif
                 <div><dt>Rol global</dt><dd>{{ ! $rolGlobal ? 'Sin asignación' : ($rolGlobal->revocado_at ? 'Superadministrador revocado' : 'Superadministrador') }}</dd></div>
             </dl>
             @if ($operable)
@@ -24,7 +27,12 @@
                         <a class="btn btn-outline" href="{{ route('superadministracion.cuentas.confirmar', [$usuario, 'desactivar']) }}">Desactivar cuenta</a>
                     @endif
                     @if ($usuario->estado_cuenta !== 'activa')
-                        <a class="btn btn-outline" href="{{ route('superadministracion.cuentas.confirmar', [$usuario, 'activar']) }}">Activar cuenta</a>
+                        @if (! $usuario->activacion_pendiente || $usuario->estado_cuenta === 'inactiva')
+                            <a class="btn btn-outline" href="{{ route('superadministracion.cuentas.confirmar', [$usuario, 'activar']) }}">{{ $usuario->activacion_pendiente ? 'Levantar suspensión' : 'Activar cuenta' }}</a>
+                        @endif
+                    @endif
+                    @if ($puedeReenviar)
+                        <a class="btn btn-outline" href="{{ route('superadministracion.cuentas.confirmar', [$usuario, 'reenviar-invitacion']) }}">Reenviar invitación</a>
                     @endif
                     @if ($rolGlobal && ! $rolGlobal->revocado_at)
                         <a class="btn btn-outline" href="{{ route('superadministracion.cuentas.confirmar', [$usuario, 'revocar-global']) }}">Revocar Superadministrador</a>

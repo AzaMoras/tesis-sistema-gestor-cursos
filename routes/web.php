@@ -6,11 +6,13 @@ use App\Http\Controllers\CatalogoCursosController;
 use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\InicioController;
 use App\Http\Controllers\InscripcionGratuitaController;
+use App\Http\Controllers\InvitacionCuentaController;
 use App\Http\Controllers\MisCursosController;
 use App\Http\Controllers\RecuperacionContrasenaController;
 use App\Http\Controllers\RegistroController;
 use App\Http\Controllers\SesionController;
 use App\Http\Controllers\VerificacionCorreoController;
+use App\Http\Middleware\ProtegerInvitacion;
 use App\Http\Middleware\ProtegerRecuperacion;
 use App\Http\Middleware\VerificacionCorreoHabilitada;
 use Illuminate\Support\Facades\Route;
@@ -43,6 +45,11 @@ Route::middleware('guest:web')->group(function (): void {
     Route::post('/register', [RegistroController::class, 'store'])->middleware('throttle:registro')->name('register.store');
     Route::get('/login', [SesionController::class, 'create'])->name('login');
     Route::post('/login', [SesionController::class, 'store'])->middleware('throttle:login')->name('login.store');
+
+    Route::middleware(ProtegerInvitacion::class)->controller(InvitacionCuentaController::class)->group(function (): void {
+        Route::get('/activar-cuenta', 'formulario')->name('invitaciones.aceptar');
+        Route::post('/activar-cuenta', 'aceptar')->name('invitaciones.confirmar');
+    });
 
     Route::middleware(ProtegerRecuperacion::class)->controller(RecuperacionContrasenaController::class)->group(function (): void {
         Route::get('/olvide-mi-contrasena', 'solicitar')->name('password.request');

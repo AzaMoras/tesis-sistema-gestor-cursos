@@ -8,6 +8,7 @@ use App\Models\Rol;
 use App\Models\User;
 use App\Services\AdministracionUsuariosService;
 use App\Services\ConsultaAdministracionGlobal;
+use App\Services\InvitacionesCuenta;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -17,6 +18,7 @@ final class PanelGlobalController extends Controller
     public function __construct(
         private readonly ConsultaAdministracionGlobal $consulta,
         private readonly AdministracionUsuariosService $usuarios,
+        private readonly InvitacionesCuenta $invitaciones,
     ) {}
 
     public function inicio(): View
@@ -55,6 +57,7 @@ final class PanelGlobalController extends Controller
         return view('superadministracion.cuenta', [
             'usuario' => $cuenta, 'rolGlobal' => $cuenta->asignacionesGlobales->first(),
             'operable' => ! $cuenta->trashed() && ! $cuenta->is($request->user()),
+            'puedeReenviar' => ! $cuenta->is($request->user()) && $this->invitaciones->permiteReenvio($cuenta),
             'instituciones' => $this->consulta->institucionesDisponibles(),
             'rolesAsignables' => collect(['administrador', ...AdministracionUsuariosService::ROLES_GESTIONABLES])
                 ->reject(fn ($clave) => ($clave === 'instructor' && ! $cuenta->instructor_exists)
@@ -113,8 +116,11 @@ final class PanelGlobalController extends Controller
         $esGlobal = $cuenta->asignacionesGlobales->contains(fn ($asignacion) => $asignacion->revocado_at === null);
         $activa = $cuenta->estado_cuenta === 'activa';
         [$titulo, $efecto, $ruta, $metodo, $motivo, $disponible] = match ($operacion) {
-            'activar' => ['Activar cuenta', 'La persona podrá iniciar sesión. Sus accesos institucionales conservan su estado.', 'cuentas.activar', 'POST', false, ! $activa],
-            'desactivar' => ['Desactivar cuenta', 'Se cerrarán sus sesiones y se invalidarán sus accesos de recuperación. Se conservará el historial.', 'cuentas.desactivar', 'POST', true, $cuenta->estado_cuenta !== 'inactiva'],
+            'activar' => $cuenta->activacion_pendiente
+                ? ['Levantar suspensión', 'La cuenta seguirá pendiente de activación. Envía una nueva invitación para que la persona establezca su contraseña.', 'cuentas.activar', 'POST', false, $cuenta->estado_cuenta === 'inactiva']
+                : ['Activar cuenta', 'La persona podrá iniciar sesión. Sus accesos institucionales conservan su estado.', 'cuentas.activar', 'POST', false, ! $activa],
+            'desactivar' => ['Desactivar cuenta', 'Se cerrarán sus sesiones y se invalidarán los enlaces de invitación y recuperación. Se conservará el historial.', 'cuentas.desactivar', 'POST', true, $cuenta->estado_cuenta !== 'inactiva'],
+            'reenviar-invitacion' => ['Reenviar invitación', 'Se enviará un enlace nuevo al correo indicado. Tendrá 12 horas de vigencia y el enlace anterior quedará invalidado.', 'cuentas.reenviar-invitacion', 'POST', false, $this->invitaciones->permiteReenvio($cuenta)],
             'asignar-global' => ['Asignar Superadministrador', 'La persona adquirirá permisos globales y deberá iniciar sesión de nuevo.', 'roles.global.asignar', 'POST', false, $activa && ! $esGlobal],
             'revocar-global' => ['Revocar Superadministrador', 'Se retirarán los privilegios globales y se cerrarán las sesiones de la cuenta.', 'roles.global.revocar', 'DELETE', true, $esGlobal],
         };

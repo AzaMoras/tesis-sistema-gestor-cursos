@@ -19,7 +19,7 @@ abstract class AccesoMiddleware
         }
 
         // users.estado_cuenta es varchar(25); "pendiente" es su valor inicial.
-        if ($usuario->estado_cuenta !== 'activa') {
+        if ($usuario->estado_cuenta !== 'activa' || $usuario->activacion_pendiente) {
             throw new HttpException(403, 'Tu cuenta no está activa.');
         }
 

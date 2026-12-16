@@ -2,6 +2,7 @@
 
 namespace App\Services\Soporte;
 
+use App\Jobs\EnviarInvitacionCuenta;
 use App\Jobs\EnviarRecuperacion;
 use App\Jobs\PrepararRecuperacion;
 use Illuminate\Database\Query\Builder;
@@ -13,12 +14,15 @@ use Illuminate\Support\Facades\Password;
 
 final class MantenimientoRecuperacion
 {
-    private const TRABAJOS = [PrepararRecuperacion::class, EnviarRecuperacion::class];
+    private const TRABAJOS = [PrepararRecuperacion::class, EnviarRecuperacion::class, EnviarInvitacionCuenta::class];
 
     public static function registrarMetadatos(): void
     {
         Queue::createPayloadUsing(static function ($conexion, $cola, array $payload): array {
             $trabajo = $payload['data']['command'] ?? null;
+            if ($conexion === 'mail' && $cola === 'mail' && $trabajo instanceof EnviarInvitacionCuenta) {
+                return ['invitacion_caduca' => $trabajo->caduca];
+            }
 
             return $conexion === 'mail' && $cola === 'mail'
                 && ($trabajo instanceof PrepararRecuperacion || $trabajo instanceof EnviarRecuperacion)
@@ -51,7 +55,7 @@ final class MantenimientoRecuperacion
             ->whereNull('reserved_at')->where('created_at', '<=', $ahora);
 
         return $this->eliminar($pendientes, static function (array $payload) use ($ahora): bool {
-            $caduca = $payload['recuperacion_caduca'] ?? null;
+            $caduca = $payload['recuperacion_caduca'] ?? $payload['invitacion_caduca'] ?? null;
 
             return is_int($caduca) && $caduca <= $ahora;
         });

@@ -74,6 +74,7 @@ class GestionUsuariosHttpTest extends ServiceTestCase
 
     public function test_alta_valida_confirmacion_especialidad_y_campos_y_provisiona_solo_personal_nuevo(): void
     {
+        config(['invitaciones.enabled' => true]);
         $this->administrador();
         $this->role('instructor');
         $this->role('coordinador');

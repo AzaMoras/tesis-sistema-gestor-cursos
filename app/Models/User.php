@@ -43,6 +43,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'ultimo_acceso_at' => 'datetime',
             'version_acceso' => 'integer',
+            'activacion_pendiente' => 'boolean',
         ];
     }
 
@@ -111,6 +112,16 @@ class User extends Authenticatable implements MustVerifyEmail
     public function asignacionesGlobales(): HasMany
     {
         return $this->hasMany(UsuarioRolGlobal::class, 'user_id');
+    }
+
+    public function invitaciones(): HasMany
+    {
+        return $this->hasMany(InvitacionCuenta::class);
+    }
+
+    public function ultimaInvitacion(): HasOne
+    {
+        return $this->hasOne(InvitacionCuenta::class)->latestOfMany();
     }
 
     public function bajasInstitucionales(): HasMany

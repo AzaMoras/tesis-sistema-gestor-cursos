@@ -7,6 +7,9 @@
         <dl class="panel-datos">
             <div><dt>Cuenta</dt><dd>{{ $usuario->name }}</dd></div>
             <div><dt>Institución</dt><dd>{{ $institucion->nombre }}</dd></div>
+            @if ($accion === 'reenviar-invitacion')
+                <div><dt>Correo de destino</dt><dd>{{ $usuario->email }}</dd></div>
+            @endif
         </dl>
         @if ($disponible)
             <p id="efecto-operacion" class="gestion-aviso">

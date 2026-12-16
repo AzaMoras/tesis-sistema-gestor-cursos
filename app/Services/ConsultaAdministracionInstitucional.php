@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Bitacora;
 use App\Models\Inactivo;
+use App\Models\InvitacionCuenta;
 use App\Models\Rol;
 use App\Models\User;
 use App\Models\UsuarioRol;
@@ -31,6 +32,10 @@ final class ConsultaAdministracionInstitucional
         'usuarios.acceso_suspender' => 'Suspensión de acceso',
         'usuarios.acceso_reactivar' => 'Reactivación de acceso',
         AdministracionUsuariosService::VALIDACION_INSTRUCTOR => 'Validación de instructor',
+        'invitaciones.emitir' => 'Emisión de invitación',
+        'invitaciones.enviar' => 'Envío de invitación',
+        'invitaciones.aceptar' => 'Activación por invitación',
+        'invitaciones.revocar' => 'Invalidación de invitación',
     ];
 
     public function listado(int $institucionId, array $filtros): LengthAwarePaginator
@@ -72,6 +77,7 @@ final class ConsultaAdministracionInstitucional
         return match (true) {
             $usuario->acceso_suspendido => ['suspendido', self::ACCESOS['suspendido']],
             ! $usuario->tiene_roles_vigentes => ['sin_roles_vigentes', self::ACCESOS['sin_roles_vigentes']],
+            $usuario->activacion_pendiente && $usuario->estado_cuenta === 'pendiente' => ['pendiente', 'Pendiente de activación'],
             $usuario->trashed() || $usuario->estado_cuenta !== 'activa' => ['cuenta_no_activa', 'Bloqueado por estado global'],
             default => ['activa', self::ACCESOS['vigente']],
         };
@@ -122,13 +128,15 @@ final class ConsultaAdministracionInstitucional
 
     private function cuentas(int $institucionId): Builder
     {
-        return User::withTrashed()->select(['users.id', 'users.name', 'users.email', 'users.estado_cuenta', 'users.deleted_at'])
+        return User::withTrashed()->select(['users.id', 'users.name', 'users.email', 'users.estado_cuenta', 'users.deleted_at', 'users.activacion_pendiente'])
             ->whereHas('asignacionesInstitucionales', fn (Builder $q) => $q->where('institucion_id', $institucionId));
     }
 
     private function conAccesos(int $institucionId, array $historialRoles = []): Builder
     {
         return $this->cuentas($institucionId)->with([
+            'ultimaInvitacion' => fn ($q) => $q->select(InvitacionCuenta::CAMPOS_PANEL)
+                ->whereHas('asignacion', fn ($asignacion) => $asignacion->where('institucion_id', $institucionId)),
             'asignacionesInstitucionales' => fn ($q) => $q->where('institucion_id', $institucionId)->with('rol:id,clave')
                 ->with($historialRoles)
                 ->withExists(['revocaciones as revocada' => fn (Builder $revocacion) => $revocacion->where('institucion_id', $institucionId)->whereNull('restaurado_en')]),
@@ -166,7 +174,8 @@ final class ConsultaAdministracionInstitucional
 
             return [
                 'fecha' => $registro->fecha_accion->toImmutable()->setTimezone(self::ZONA_HISTORIAL),
-                'actor' => $registro->usuario_id ? $usuarios->get($registro->usuario_id, 'Cuenta no disponible') : 'Operación de consola',
+                'actor' => $registro->usuario_id ? $usuarios->get($registro->usuario_id, 'Cuenta no disponible')
+                    : ($registro->entidad === 'invitaciones_cuenta' ? 'Cola de correo' : 'Operación de consola'),
                 'usuario' => $usuarios->get($destino, 'Cuenta no disponible'),
                 'accion' => self::OPERACIONES[$registro->accion],
                 'rol' => self::ROLES[$datos['rol'] ?? ''] ?? null,

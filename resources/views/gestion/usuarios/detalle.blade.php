@@ -12,7 +12,13 @@
                 <div><dt>Nombre completo</dt><dd>{{ $usuario->name }}</dd></div>
                 <div><dt>Correo electrónico</dt><dd>{{ $usuario->email }}</dd></div>
                 <div><dt>Estado global</dt><dd>@include('gestion.usuarios.estado-global')</dd></div>
+                @if ($usuario->activacion_pendiente && ! $usuario->trashed() && $usuario->ultimaInvitacion)
+                    <div><dt>Invitación</dt><dd><x-estado-invitacion :usuario="$usuario" /></dd></div>
+                @endif
             </dl>
+            @if ($puedeReenviar)
+                <a class="btn btn-outline" href="{{ route('gestion.usuarios.confirmar', [$institucion, $usuario, 'reenviar-invitacion']) }}">Reenviar invitación</a>
+            @endif
             @unless ($gestionable)
                 <p class="gestion-aviso">Los roles y accesos de esta cuenta son de solo lectura para tu perfil.</p>
             @endunless

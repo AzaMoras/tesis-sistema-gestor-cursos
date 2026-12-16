@@ -26,7 +26,7 @@ class SesionController extends Controller
         }
 
         // Solo el servidor decide el estado admitido; no se aceptan privilegios.
-        if (! Auth::guard('web')->attempt($credenciales + ['estado_cuenta' => 'activa'])) {
+        if (! Auth::guard('web')->attempt($credenciales + ['estado_cuenta' => 'activa', 'activacion_pendiente' => false])) {
             return back()->withErrors(['email' => 'No fue posible iniciar sesión con esos datos.'])
                 ->withInput($request->only('email'));
         }

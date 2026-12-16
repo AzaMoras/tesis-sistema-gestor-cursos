@@ -63,6 +63,14 @@
 - **RN-ADM-04:** la baja global conserva cuentas, vínculos, bitácora y registros académicos. Revoca sesiones de autenticación, rota el token de recordatorio e invalida credenciales de recuperación. Una sesión anterior conserva su versión y pierde validez aunque la cuenta se reactive.
 - **RN-ADM-05:** las altas, ediciones, asignaciones, revocaciones y cambios de estado se auditan en la misma transacción. El panel exige autorización en servidor para consultar el directorio, las instituciones y la bitácora. [Matriz y procedimiento](SUPERADMINISTRACION_GLOBAL.md)
 
+## Invitaciones de cuenta (Issue #57)
+
+- **RN-INV-01**. Las altas administrativas quedan pendientes y emiten una invitación cuando `ACCOUNT_INVITATIONS_ENABLED=true`. Su titular verifica el correo y establece la contraseña en un POST con CSRF. La operación consume el token y activa la cuenta de forma atómica. El enlace abierto por GET conserva el estado.
+- **RN-INV-02**. El token es de un solo uso, independiente de recuperación, almacenado como hash y válido durante 12 horas exactas desde su emisión. Las cuentas pendientes permanecen bloqueadas para inicio de sesión y recuperación. Con la bandera apagada se bloquean las altas, la aceptación y el reenvío de invitaciones. La verificación del autorregistro y el alta inicial por consola conservan sus propias reglas.
+- **RN-INV-03**. El reenvío institucional requiere un Administrador con `usuarios.gestionar` y acceso vigente a la institución de origen de la invitación. El reenvío global exige Superadministrador vigente y reautenticación reciente. Ambos requieren confirmación y están sujetos a límites por cuenta y por operador. Un reenvío válido genera otro enlace e invalida el anterior.
+- **RN-INV-04**. El cambio de correo, la suspensión y la revocación del acceso vinculado invalidan la invitación. Levantar la suspensión conserva la activación pendiente y los roles revocados. La aceptación conserva las asignaciones vigentes y la validación docente existentes.
+- **RN-INV-05**. El worker comprueba vigencia y elegibilidad. Las invitaciones tienen cuotas de correo propias y comparten el presupuesto SMTP con recuperación. Los eventos de invitación dejan referencias en bitácora. Los trabajos en cola se cifran y el enlace lleva el token en su fragmento.
+
 ## Versiones, constancias y privacidad
 
 - **RN-VER-01:** conservar versión del contenido/criterios bajo la cual se evaluó un intento. Actualizaciones menores no anulan el progreso ni obligan a volver a pagar el mismo acceso adquirido; cambios sustantivos pueden definir una actualización complementaria, sin alterar condiciones comerciales aceptadas retroactivamente.

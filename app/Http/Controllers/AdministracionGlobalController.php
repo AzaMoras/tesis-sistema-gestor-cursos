@@ -10,6 +10,7 @@ use App\Services\AdministracionUsuariosService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 
 final class AdministracionGlobalController extends Controller
 {
@@ -32,7 +33,7 @@ final class AdministracionGlobalController extends Controller
         );
 
         return $request->expectsJson() ? response()->json(['id' => $cuenta->id], 201)
-            : to_route('superadministracion.cuentas.detalle', $cuenta)->with('status', 'Cuenta creada.');
+            : to_route('superadministracion.cuentas.detalle', $cuenta)->with('status', 'Cuenta creada. Invitación en proceso de envío.');
     }
 
     public function editarCuenta(OperacionGlobalRequest $request, int $usuario): Response|RedirectResponse
@@ -61,7 +62,18 @@ final class AdministracionGlobalController extends Controller
             $request->validated('motivo'));
 
         return $this->resultadoCuenta($request, $usuario, $request->routeIs('superadministracion.cuentas.activar')
-            ? 'Cuenta activada.' : 'Cuenta desactivada y accesos revocados.');
+            ? 'Estado de cuenta actualizado.' : 'Cuenta desactivada y accesos revocados.');
+    }
+
+    public function reenviarInvitacion(OperacionGlobalRequest $request, int $usuario): Response|RedirectResponse
+    {
+        try {
+            $this->global->reenviarInvitacion($request->user(), $usuario);
+        } catch (ValidationException $error) {
+            throw $error->redirectTo(route('superadministracion.cuentas.confirmar', [$usuario, 'reenviar-invitacion']));
+        }
+
+        return $this->resultadoCuenta($request, $usuario, 'Invitación en proceso de envío.');
     }
 
     public function cambiarRolGlobal(OperacionGlobalRequest $request, int $usuario): Response|RedirectResponse
