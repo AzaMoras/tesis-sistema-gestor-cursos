@@ -9,6 +9,7 @@ use App\Models\Rol;
 use App\Models\User;
 use App\Services\AdministracionUsuariosService;
 use App\Services\ConsultaAdministracionInstitucional;
+use App\Services\InvitacionesCuenta;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -21,11 +22,13 @@ final class GestionUsuariosController extends Controller
         'revocar' => ['Revocar rol', 'El usuario pierde los permisos que dependan de este rol en la institución. La asignación y su historial se conservan.', 'El rol quedó revocado.'],
         'suspender' => ['Suspender acceso', 'Se bloquean las operaciones privadas de esta cuenta en la institución. Sus otros accesos y su historial se conservan.', 'El acceso institucional quedó suspendido.'],
         'reactivar' => ['Reactivar acceso', 'Se retira la suspensión en esta institución. Los roles previamente revocados siguen revocados y requieren una asignación explícita.', 'El acceso institucional quedó reactivado.'],
+        'reenviar-invitacion' => ['Reenviar invitación', 'Se enviará un enlace nuevo al correo de la cuenta. Tendrá 12 horas de vigencia y el enlace anterior quedará invalidado.', 'Invitación en proceso de envío.'],
     ];
 
     public function __construct(
         private readonly AdministracionUsuariosService $administracion,
         private readonly ConsultaAdministracionInstitucional $consulta,
+        private readonly InvitacionesCuenta $invitaciones,
     ) {}
 
     public function index(FiltrosAdministrativosRequest $request): View
@@ -43,8 +46,9 @@ final class GestionUsuariosController extends Controller
         $institucion = $this->institucion($request);
         $usuario = $this->usuario($request, $institucion);
         $gestionable = $this->puedeGestionar($request, $usuario);
+        $puedeReenviar = $gestionable && $this->invitaciones->permiteReenvio($usuario, $institucion->id);
 
-        return view('gestion.usuarios.detalle', compact('institucion', 'usuario', 'gestionable'));
+        return view('gestion.usuarios.detalle', compact('institucion', 'usuario', 'gestionable', 'puedeReenviar'));
     }
 
     public function crear(Request $request): View
@@ -89,6 +93,7 @@ final class GestionUsuariosController extends Controller
             'asignar', 'revocar' => $roles->isNotEmpty(),
             'suspender' => ! $usuario->acceso_suspendido,
             'reactivar' => $usuario->acceso_suspendido,
+            'reenviar-invitacion' => $this->invitaciones->permiteReenvio($usuario, $institucion->id),
         };
         [$titulo, $efecto] = self::ACCIONES[$accion];
 
@@ -108,6 +113,7 @@ final class GestionUsuariosController extends Controller
                 'revocar' => $this->administracion->revocarRol($actor, $institucion->id, $usuario->id, $datos['rol'], $datos['motivo']),
                 'suspender' => $this->administracion->suspenderAcceso($actor, $institucion->id, $usuario->id, $datos['motivo']),
                 'reactivar' => $this->administracion->reactivarAcceso($actor, $institucion->id, $usuario->id),
+                'reenviar-invitacion' => $this->administracion->reenviarInvitacion($actor, $institucion->id, $usuario->id),
             };
         } catch (ValidationException $error) {
             throw $error->redirectTo($request->destinoFormulario());

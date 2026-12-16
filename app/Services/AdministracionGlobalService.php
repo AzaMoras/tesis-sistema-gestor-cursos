@@ -75,6 +75,9 @@ final class AdministracionGlobalService
             function (User $usuario, User $responsable) use ($activar, $motivo): ?array {
                 $this->exigirCuentaDisponible($usuario);
                 $anterior = $usuario->estado_cuenta;
+                if ($activar && $usuario->activacion_pendiente && $anterior !== 'inactiva') {
+                    throw ValidationException::withMessages(['estado' => 'La persona debe completar la activación mediante su invitación.']);
+                }
                 $estado = $activar ? ($usuario->activacion_pendiente ? 'pendiente' : 'activa') : 'inactiva';
                 if ($anterior === $estado) {
                     return null;
@@ -117,7 +120,7 @@ final class AdministracionGlobalService
                 $this->exigirCuentaDisponible($usuario);
                 $rolId = Rol::query()->where('clave', Rol::SUPERADMINISTRADOR)->value('id');
                 $asignacion = $usuario->asignacionesGlobales()->where('rol_id', $rolId)->lockForUpdate()->first();
-                if ($asignar && $usuario->estado_cuenta !== 'activa') {
+                if ($asignar && ($usuario->estado_cuenta !== 'activa' || $usuario->activacion_pendiente)) {
                     throw ValidationException::withMessages(['usuario' => 'La cuenta debe estar activa para recibir el rol global.']);
                 }
                 if ($asignar === ($asignacion !== null && $asignacion->revocado_at === null)) {

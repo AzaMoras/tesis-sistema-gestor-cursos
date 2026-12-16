@@ -92,6 +92,18 @@ final class InvitacionesCuenta
         $this->emitirBloqueada($actor, $usuario, $asignacion);
     }
 
+    public function permiteReenvio(User $usuario, ?int $institucionId = null): bool
+    {
+        $invitacion = $usuario->ultimaInvitacion;
+        if (! $this->disponible() || ! $invitacion || ! $usuario->activacion_pendiente || $usuario->estado_cuenta !== 'pendiente') {
+            return false;
+        }
+        $asignacion = $invitacion->asignacion;
+
+        return ($institucionId === null || $institucionId === (int) $asignacion?->institucion_id)
+            && ($invitacion->asignacion_id === null || $asignacion !== null) && $this->elegible($usuario, $asignacion);
+    }
+
     public function revocarBloqueada(User $actor, User $usuario, ?int $institucionId = null): void
     {
         $this->invitacionAdministrable($usuario, $institucionId);
@@ -99,7 +111,7 @@ final class InvitacionesCuenta
     }
 
     /** El llamador mantiene bloqueada la cuenta. El ámbito limita la invalidación al acceso afectado. */
-    public function invalidarBloqueada(User $actor, User $usuario, string $motivo, ?int $institucionId = null, ?int $asignacionId = null): void
+    public function invalidarBloqueada(?User $actor, User $usuario, string $motivo, ?int $institucionId = null, ?int $asignacionId = null): void
     {
         if (! $usuario->activacion_pendiente) {
             return;
@@ -186,7 +198,7 @@ final class InvitacionesCuenta
             }
 
             try {
-                $envio = Mail::mailer('recuperacion')->send(['text' => 'email.invitacion-cuenta'], ['url' => $url, 'codigo' => $token],
+                $envio = Mail::mailer('recuperacion')->send(['html' => 'email.invitacion-cuenta-html', 'text' => 'email.invitacion-cuenta'], ['url' => $url, 'codigo' => $token],
                     fn (Message $mensaje) => $mensaje->to($usuario->email)->subject('Activa tu cuenta en Aula Verde'));
             } catch (Throwable) {
                 return false;
@@ -199,6 +211,17 @@ final class InvitacionesCuenta
 
             return true;
         });
+    }
+
+    public function registrarEnvioAgotado(int $usuarioId, int $invitacionId): void
+    {
+        DB::transaction(function () use ($usuarioId, $invitacionId): void {
+            $usuario = User::query()->lockForUpdate()->find($usuarioId);
+            $ultima = $usuario?->invitaciones()->latest('id')->lockForUpdate()->first();
+            if ($ultima?->id === $invitacionId && $ultima->enviada_at === null) {
+                $this->invalidarBloqueada(null, $usuario, 'envio_agotado');
+            }
+        }, 3);
     }
 
     /** @return array{InvitacionCuenta, ?UsuarioRol} */

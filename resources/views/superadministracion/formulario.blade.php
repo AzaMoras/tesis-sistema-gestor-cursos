@@ -4,7 +4,7 @@
 @section('gestion')
     <div class="panel-tarjeta panel-formulario">
         @if ($esCuenta && ! $registro)
-            <p class="gestion-aviso">La persona recibirá una invitación para verificar su correo y establecer su contraseña.</p>
+            <p class="gestion-aviso">La cuenta quedará pendiente de activación. La persona recibirá un enlace válido durante 12 horas para verificar su correo y elegir su propia contraseña.</p>
         @elseif ($esCuenta)
             <p class="gestion-aviso">Cambiar el correo cierra las sesiones y deja pendiente su verificación.</p>
         @endif

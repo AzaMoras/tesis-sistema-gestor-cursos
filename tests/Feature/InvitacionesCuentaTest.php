@@ -10,6 +10,7 @@ use App\Services\AdministracionUsuariosService;
 use App\Services\InvitacionesCuenta;
 use App\Services\Soporte\CorreoDeCuenta;
 use App\Services\Soporte\CuotasRecuperacion;
+use App\Services\Soporte\RevocacionAcceso;
 use App\Services\SuperadministradoresService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -40,6 +41,83 @@ final class InvitacionesCuentaTest extends ServiceTestCase
         ]);
         $this->grant($this->admin, AdministracionUsuariosService::PERMISO);
         $this->role('coordinador');
+    }
+
+    public function test_panel_institucional_muestra_estados_y_reenvia_solo_con_confirmacion_y_permiso(): void
+    {
+        $usuario = $this->alta();
+        $institucion = $this->institucion;
+        $detalle = route('gestion.usuarios.show', [$institucion, $usuario]);
+        $reenvio = route('gestion.usuarios.confirmar', [$institucion, $usuario, 'reenviar-invitacion']);
+        $this->trabajar();
+        self::assertNotEmpty($this->bandeja()->messages()->sole()->getOriginalMessage()->getHtmlBody());
+
+        $this->actingAs($this->admin)->get($detalle)->assertOk()->assertSee('Pendiente de activación')
+            ->assertSee('Invitación vigente')->assertSee($reenvio, false);
+        $this->get(route('gestion.usuarios.index', $institucion))->assertOk()->assertSee('Invitación vigente');
+        $this->get($reenvio)->assertOk()->assertSee('Correo de destino')->assertSee($usuario->email)->assertSee('12 horas');
+        $this->postJson($reenvio)->assertUnprocessable()->assertJsonValidationErrors('confirmacion');
+        $otra = $this->userWithRole('administrador', $this->otraInstitucion);
+        $this->assign($usuario, 'coordinador', $this->otraInstitucion);
+        $ajeno = route('gestion.usuarios.confirmar', [$this->otraInstitucion, $usuario, 'reenviar-invitacion']);
+        $this->actingAs($otra)->postJson($ajeno, ['confirmacion' => true])->assertForbidden();
+        $this->travel(12)->hours();
+        $this->actingAs($this->admin)->get($detalle)->assertOk()->assertSee('Invitación vencida');
+        $this->post($reenvio, ['confirmacion' => true])->assertRedirect($detalle);
+        $this->get($detalle)->assertOk()->assertSee('Invitación en proceso de envío');
+        config(['invitaciones.emisiones_cuenta' => 1]);
+        $this->postJson($reenvio, ['confirmacion' => true])->assertUnprocessable()->assertJsonValidationErrors('invitacion');
+        $codigo = $this->codigo($usuario);
+        self::assertTrue($this->aceptar($codigo));
+    }
+
+    public function test_panel_global_exige_reautenticacion_y_la_bandera_no_permite_el_alta_provisional(): void
+    {
+        $actor = $this->superadministrador();
+        $cuenta = app(AdministracionUsuariosService::class)->crearCuentaDesdeGlobal($actor, 'Cuenta de ensayo', 'bloque57@example.test');
+        $codigo = $this->codigo($cuenta);
+        $base = '/administracion-global/cuentas/'.$cuenta->id;
+        $this->actingAs($actor)->get($base)->assertOk()->assertSee('Pendiente de activación')
+            ->assertSee('Reenviar invitación')->assertDontSee('Activar cuenta');
+        $this->get('/administracion-global/cuentas?estado=pendiente_activacion')->assertOk()->assertSee($cuenta->email);
+        $this->get($base.'/confirmar/reenviar-invitacion')->assertOk();
+        $this->postJson($base.'/reenviar-invitacion', ['confirmacion' => true])->assertStatus(423);
+        $this->postJson('/administracion-global/reautenticar', ['current_password' => self::CLAVE])->assertNoContent();
+        $this->postJson($base.'/reenviar-invitacion', ['confirmacion' => true])->assertNoContent();
+        self::assertFalse($this->aceptar($codigo));
+        config(['invitaciones.enabled' => false, 'recuperacion.enabled' => true]);
+        $this->postJson('/administracion-global/cuentas', ['nombre' => 'Alta bloqueada', 'correo' => 'bloqueada@example.test', 'confirmacion' => true])->assertForbidden();
+        $this->postJson($base.'/reenviar-invitacion', ['confirmacion' => true])->assertForbidden();
+        $this->postJson($base.'/activar', ['confirmacion' => true])->assertUnprocessable()->assertJsonValidationErrors('estado');
+        $this->postJson($base.'/desactivar', ['confirmacion' => true, 'motivo' => 'Pausa de prueba'])->assertNoContent();
+        $this->get($base)->assertOk()->assertSee('Levantar suspensión')->assertDontSee('Reenviar invitación');
+        $this->postJson($base.'/activar', ['confirmacion' => true])->assertNoContent();
+        self::assertSame('pendiente', $cuenta->fresh()->estado_cuenta);
+        self::assertTrue($cuenta->fresh()->activacion_pendiente);
+        self::assertFalse($this->aceptar($this->codigo($cuenta)));
+        $this->actingAs($this->admin)->withSession([RevocacionAcceso::VERSION_SESION => 0])
+            ->postJson(route('gestion.usuarios.store', $this->institucion), ['nombre' => 'Alta bloqueada', 'correo' => 'bloqueada@example.test', 'rol' => 'coordinador', 'confirmacion' => true])
+            ->assertForbidden();
+        $this->assertDatabaseMissing('users', ['email' => 'bloqueada@example.test']);
+    }
+
+    public function test_agotamiento_del_worker_marca_pendiente_de_reenvio_y_no_filtra_el_error(): void
+    {
+        $usuario = $this->alta();
+        $codigo = $this->codigo($usuario);
+        Event::listen(MessageSending::class, static function () use ($codigo): void {
+            throw new RuntimeException('Error de prueba que contiene '.$codigo);
+        });
+        for ($i = 0; $i < 3; $i++) {
+            $this->trabajar();
+            $this->travel(60)->seconds();
+        }
+        $fallido = DB::table('failed_jobs')->sole();
+        self::assertStringNotContainsString($codigo, $fallido->exception.$fallido->payload);
+        self::assertFalse($this->aceptar($codigo));
+        $this->actingAs($this->admin)->get(route('gestion.usuarios.show', [$this->institucion, $usuario]))
+            ->assertOk()->assertSee('Pendiente de reenvío');
+        $this->assertDatabaseHas('bitacora', ['accion' => 'invitaciones.revocar', 'institucion_id' => $this->institucion->id]);
     }
 
     public function test_el_enlace_usa_fragmento_y_solo_un_post_csrf_activa_y_verifica(): void

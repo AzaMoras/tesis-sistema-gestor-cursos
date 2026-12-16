@@ -39,4 +39,13 @@ final class EnviarInvitacionCuenta implements ShouldBeEncrypted, ShouldQueue
 
         throw new RuntimeException('No se completó la entrega de la invitación.');
     }
+
+    public function failed(): void
+    {
+        try {
+            app(InvitacionesCuenta::class)->registrarEnvioAgotado($this->usuario, $this->invitacion);
+        } catch (Throwable) {
+            report(new RuntimeException('No se pudo registrar el agotamiento de la entrega de una invitación.'));
+        }
+    }
 }

@@ -8,14 +8,16 @@ Los indicadores cuentan cuentas sin baja histórica, cuentas activas, institucio
 
 | Rol | Ámbito | Facultades y controles |
 | --- | --- | --- |
-| Superadministrador | Global mediante `usuario_rol_global` | Panel, directorio, bitácora, altas y ediciones de instituciones y cuentas, designación de administradores, cambios de roles de terceros y activación o baja global. El panel exige cuenta activa y `superadministracion.acceder`. Las acciones académicas conservan los controles de su recurso. |
-| Administrador | Cada institución con asignación vigente | Gestión institucional con `usuarios.gestionar`, incluidas asignaciones autorizadas, suspensiones, historial y validación docente. Oferta y contenido requieren `cursos.gestionar`. Las operaciones de inscripciones requieren su permiso explícito cuando corresponde. |
+| Superadministrador | Global mediante `usuario_rol_global` | Panel, directorio, bitácora, altas por invitación, reenvíos y edición de cuentas e instituciones, designación de administradores, cambios de roles de terceros y suspensión global. Las escrituras requieren confirmación y reautenticación reciente. El panel exige cuenta activa y `superadministracion.acceder`. Las acciones académicas conservan los controles de su recurso. |
+| Administrador | Cada institución con asignación vigente | Gestión con `usuarios.gestionar`, incluidas altas de personal y reenvío confirmado de invitaciones originadas en su institución, asignaciones autorizadas, suspensiones, historial y validación docente. Oferta y contenido requieren `cursos.gestionar`. Las operaciones de inscripciones requieren su permiso explícito cuando corresponde. |
 | Coordinador académico | Cada institución con asignación vigente | Panel académico, oferta y contenidos con `cursos.gestionar`. La gestión de inscripciones exige además `inscripciones.gestionar` en las rutas que aplican ambos controles. |
 | Instructor | Institución y grupo asignados | Las acciones docentes requieren perfil y permisos institucionales, además de la asignación al grupo según el recurso. |
 | Participante | Perfil propio y pertenencia según el flujo | Autorregistro con perfil. Consulta sus inscripciones, cursos e historial según propiedad, institución y vigencia. |
 | Recepción | Histórico | Sus asignaciones permanecen como evidencia. El rol está retirado del acceso operativo. |
 
 Las asignaciones institucionales usan `usuario_rol` y los permisos del catálogo se vinculan mediante `rol_permiso`. Designar un Administrador institucional conserva los permisos ya configurados para ese rol. La edición de los permisos del catálogo queda fuera del panel.
+
+La activación de una cuenta invitada corresponde a su titular. La operación global para levantar una suspensión conserva la marca de activación pendiente y deja disponible un nuevo reenvío cuando el acceso vinculado es elegible.
 
 ## Actualizar Docker local y habilitar el primer acceso
 
@@ -70,7 +72,7 @@ Ejecutar durante una ventana autorizada desde la raíz de la versión aprobada. 
 
 ## Pendientes de producción
 
-- Aprobar y ensayar el aprovisionamiento de personal mediante invitación o un flujo equivalente. El alta web de personal está disponible en local y testing con recuperación configurada. El alta inicial de Superadministrador se realiza por consola.
+- Habilitar el aprovisionamiento por invitación en una ventana autorizada tras verificar el relay y completar la [actualización de Docker de la Issue #57](DOCKER.md#actualizar-docker-principal-de-39-a-40-migraciones). El alta inicial de Superadministrador se realiza por consola.
 - Confirmar HTTPS, cookies seguras y sesiones de base de datos en la misma conexión que las cuentas. Ensayar tiempos de bloqueo, respaldo y restauración con el volumen real antes de programar la actualización.
 - Validar el envío real de recuperación en el relay aprobado, incluido el MIME recibido, el destino del enlace y la ausencia de seguimiento según el procedimiento operativo. [Guía de despliegue](DESPLIEGUE_PRODUCCION.md#smtp-y-worker-de-correo)
 - Aprobar un procedimiento de recuperación de acceso global y la designación de responsables adicionales. La marca de inicialización mantiene cerrada el alta por consola si se pierde el último acceso.

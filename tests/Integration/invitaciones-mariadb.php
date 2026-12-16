@@ -35,6 +35,9 @@ comprobar(getenv('APP_ENV') === 'testing' && ! is_file(dirname(__DIR__, 2).'/boo
 comprobar(getenv('ISSUE57_DB_PASSWORD') !== false && getenv('ISSUE57_APP_KEY') !== false, 'Faltan las credenciales efímeras del ensayo.');
 $base = (string) getenv('ISSUE57_DB_NAME');
 comprobar(preg_match('/\Aaula_test_issue57(?:_[a-z0-9]+)?\z/', $base) === 1, 'Falta un nombre de base de ensayo válido.');
+$dockerAislado = getenv('ISSUE57_DOCKER_TEST') === '1';
+comprobar(! $dockerAislado || ($base === 'aula_test_issue57_concurrencia' && getenv('DB_HOST') === 'db'
+    && getenv('DB_DATABASE') === 'aula_test_issue57'), 'El ensayo requiere la configuración del Compose aislado.');
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
 $app->loadEnvironmentFrom('.env.issue57-isolated');
 $app->make(Kernel::class)->bootstrap();
@@ -43,7 +46,7 @@ config([
     'app.key' => getenv('ISSUE57_APP_KEY'),
     'database.default' => 'mariadb',
     'database.connections' => ['mariadb' => [
-        'driver' => 'mariadb', 'host' => '127.0.0.1', 'port' => 33357, 'database' => $base,
+        'driver' => 'mariadb', 'host' => $dockerAislado ? 'db' : '127.0.0.1', 'port' => $dockerAislado ? 3306 : 33357, 'database' => $base,
         'username' => 'root', 'password' => getenv('ISSUE57_DB_PASSWORD'),
         'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci', 'strict' => true, 'prefix' => '',
     ]],
@@ -53,14 +56,16 @@ config([
     'correo_cuentas.entregas_cinco_minutos' => 3,
     'logging.default' => 'null',
 ]);
+DB::purge('mariadb');
 
 function validarServidor(): string
 {
     $instancia = DB::selectOne('SELECT VERSION() AS version, @@port AS puerto, @@datadir AS directorio, DATABASE() AS base');
     $directorio = rtrim(str_replace('\\', '/', $instancia->directorio), '/');
-    comprobar(str_contains($instancia->version, 'MariaDB') && (int) $instancia->puerto === 33357
-        && $instancia->base === config('database.connections.mariadb.database')
-        && str_ends_with($directorio, '/issue57-mariadb'), 'La conexión no corresponde a la instancia aislada.');
+    $aislada = getenv('ISSUE57_DOCKER_TEST') === '1'
+        ? str_starts_with($instancia->version, '11.8.9-MariaDB') && (int) $instancia->puerto === 3306 && $directorio === '/var/lib/mysql'
+        : str_contains($instancia->version, 'MariaDB') && (int) $instancia->puerto === 33357 && str_ends_with($directorio, '/issue57-mariadb');
+    comprobar($aislada && $instancia->base === config('database.connections.mariadb.database'), 'La conexión no corresponde a la instancia aislada ('.$instancia->version.', '.$instancia->puerto.', '.$directorio.', '.$instancia->base.').');
 
     return $instancia->version;
 }
@@ -105,11 +110,18 @@ function ejecutar(array $datos): bool
     return true;
 }
 
+function rutaMarca(string $marca): string
+{
+    $directorio = getenv('ISSUE57_DOCKER_TEST') === '1' ? sys_get_temp_dir() : storage_path('framework/testing/issue57-mariadb');
+
+    return $directorio.'/'.$marca;
+}
+
 /** @return array{Process, int} */
 function iniciar(array $datos): array
 {
     $marca = 'conexion-'.bin2hex(random_bytes(12));
-    $ruta = storage_path('framework/testing/issue57-mariadb/'.$marca);
+    $ruta = rutaMarca($marca);
     $proceso = new Process([PHP_BINARY, __FILE__, 'operacion'], __DIR__);
     $proceso->setInput(json_encode($datos + ['marca' => $marca], JSON_THROW_ON_ERROR));
     $proceso->setTimeout(45);
@@ -277,7 +289,7 @@ try {
     if (($argv[1] ?? null) === 'operacion') {
         $datos = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
         comprobar(preg_match('/\Aconexion-[a-f0-9]{24}\z/', $datos['marca']) === 1, 'Marcador de ensayo inválido.');
-        file_put_contents(storage_path('framework/testing/issue57-mariadb/'.$datos['marca']), (string) DB::selectOne('SELECT CONNECTION_ID() AS id')->id);
+        file_put_contents(rutaMarca($datos['marca']), (string) DB::selectOne('SELECT CONNECTION_ID() AS id')->id);
         echo 'resultado='.(int) ejecutar($datos)."\n";
     } else {
         echo "MariaDB aislada $version\n";

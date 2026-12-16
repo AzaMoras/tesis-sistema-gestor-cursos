@@ -143,6 +143,50 @@ Revisa el estado del servicio, la profundidad de la cola y los trabajos
 fallidos con acceso restringido a la operación. Los trabajos de recuperación
 se cifran y sus fallos de entrega se registran con un mensaje genérico.
 
+### Habilitar invitaciones administrativas
+
+El despliegue de la Issue #57 parte de `ACCOUNT_INVITATIONS_ENABLED=false`
+en `.docker/production/app-mariadb.env`. La aplicación PHP y el `mail-worker`
+leen ese mismo archivo y deben usar la misma revisión, `APP_KEY`, base de
+datos, origen `APP_URL` en HTTPS, cuotas y configuración SMTP. Conserva
+`APP_DEBUG=false` y la captura de trazas sin argumentos de `docker/php.ini`.
+La versión incluye cambios en PHP y en las vistas. OPcache tiene validación de
+marcas de tiempo deshabilitada, y el worker de Laravel es persistente. Recrea
+ambos servicios de forma coordinada al publicar código o cambiar el entorno.
+
+Ensaya y aplica la migración con un respaldo restaurable y con las escrituras
+pausadas. La [secuencia de 39 a 40 migraciones](DOCKER.md#actualizar-docker-principal-de-39-a-40-migraciones)
+identifica las verificaciones de datos y del Superadministrador. En producción
+usa el proyecto `aula-verde-production`, `compose.prod.yaml`, el volumen y
+los procedimientos de respaldo de este documento. Mantén la bandera apagada
+hasta concluir la validación del relay.
+
+El worker usa el mismo transporte SMTP explícito de recuperación. Antes de
+habilitar altas, valida en un entorno aislado y un buzón de prueba autorizado
+la recepción, las partes `text/plain` y `text/html`, el destinatario y un único
+destino HTTPS `/activar-cuenta` con fragmento, sin redirección, píxel ni
+seguimiento en el mensaje recibido. Desactiva seguimiento de aperturas y clics
+en el relay, y verifica el resultado en el MIME recibido. Evita registros de
+cuerpos HTTP, del contenido del correo y del contenido de la cola. Nginx
+registra `$uri`, y el navegador transmite el código en el cuerpo del POST. La
+bitácora guarda referencias de operación. El diagnóstico de SMTP conserva
+mensajes genéricos ante fallos. Mailpit prueba el recorrido local. El proveedor
+se valida de forma independiente.
+
+Cuando la revisión y la prueba del relay estén aprobadas, activa
+`ACCOUNT_INVITATIONS_ENABLED=true` en el archivo privado compartido y recrea
+PHP y `mail-worker`. Confirma en ambos la bandera y la misma revisión. Las
+variables `ACCOUNT_INVITATIONS_PER_ACCOUNT_HOUR` y
+`ACCOUNT_INVITATIONS_PER_OPERATOR_HOUR` limitan emisiones y reenvíos. Las
+familias `ACCOUNT_INVITATION_DELIVERIES_PER_*` y `ACCOUNT_MAIL_DELIVERIES_PER_*`
+limitan respectivamente las entregas de invitación y el total combinado con
+recuperación. El worker consume presupuesto al intentar SMTP, incluidos los
+reintentos. La recuperación mantiene sus propios topes.
+
+Si suspendes la función, coordina el cambio a `false` en ambos servicios. Las
+cuentas pendientes conservan su bloqueo. Tras restablecer el servicio, revisa
+sus invitaciones y reenvía desde el panel cuando corresponda.
+
 ### Activación de la recuperación
 
 Aplica y verifica la migración de cuotas y disparadores antes de habilitar

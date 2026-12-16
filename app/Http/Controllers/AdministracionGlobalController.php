@@ -10,6 +10,7 @@ use App\Services\AdministracionUsuariosService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 
 final class AdministracionGlobalController extends Controller
 {
@@ -62,6 +63,17 @@ final class AdministracionGlobalController extends Controller
 
         return $this->resultadoCuenta($request, $usuario, $request->routeIs('superadministracion.cuentas.activar')
             ? 'Estado de cuenta actualizado.' : 'Cuenta desactivada y accesos revocados.');
+    }
+
+    public function reenviarInvitacion(OperacionGlobalRequest $request, int $usuario): Response|RedirectResponse
+    {
+        try {
+            $this->global->reenviarInvitacion($request->user(), $usuario);
+        } catch (ValidationException $error) {
+            throw $error->redirectTo(route('superadministracion.cuentas.confirmar', [$usuario, 'reenviar-invitacion']));
+        }
+
+        return $this->resultadoCuenta($request, $usuario, 'Invitación en proceso de envío.');
     }
 
     public function cambiarRolGlobal(OperacionGlobalRequest $request, int $usuario): Response|RedirectResponse

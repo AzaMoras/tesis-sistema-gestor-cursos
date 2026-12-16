@@ -61,6 +61,7 @@
                             <td role="cell" class="panel-celda-identidad">
                                 <strong>{{ $usuario->name }}</strong>
                                 <small class="text-muted">Cuenta global: @include('gestion.usuarios.estado-global')</small>
+                                <x-estado-invitacion :usuario="$usuario" />
                             </td>
                             <td role="cell"><span class="panel-columna">Correo</span>{{ $usuario->email }}</td>
                             <td role="cell">

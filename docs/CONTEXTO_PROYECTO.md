@@ -20,6 +20,12 @@ verificación; el flujo nativo se conserva para reactivarlo. Permanecen los
 controles de autenticación y autorización. No se incorpora recuperación de
 contraseña por correo sin servicio de envío configurado.
 
+Las altas de personal gestionadas desde el panel institucional o global siguen
+el flujo de invitación de la Issue #57. El titular verifica su correo y elige
+su contraseña mediante un enlace de un solo uso. El autorregistro de
+participantes y el alta inicial del Superadministrador por consola mantienen
+sus propios procedimientos.
+
 ## Modalidad definitiva
 
 **Todos los cursos, grupos, sesiones y actividades docentes serán 100 % virtuales.**
@@ -40,7 +46,7 @@ Recepción quedó retirado en la Issue #42. Sus asignaciones y actuaciones se co
 
 ## Módulos previstos
 1. Portal público: inicio, institución, catálogo, horarios, requisitos, instructores, contacto, aviso de privacidad y captación de prospectos.
-2. Autenticación: acceso, cierre de sesión, recuperación, autorregistro de participantes y verificación de correo; personal y privilegios administrados internamente.
+2. Autenticación: acceso, cierre de sesión, recuperación, autorregistro de participantes, verificación de correo y activación por invitación del personal administrado internamente.
 3. Administración y seguridad: roles, permisos, usuarios y alcance por institución.
 4. Cursos: categorías, cursos, ediciones, grupos, módulos y materiales.
 5. Sesiones virtuales: horarios, instructor asignado, enlace de reunión y prevención de traslapes de instructores.

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Bitacora;
 use App\Models\Institucion;
+use App\Models\InvitacionCuenta;
 use App\Models\Rol;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -16,7 +17,7 @@ final class ConsultaAdministracionGlobal
 {
     public const ROLES = ConsultaAdministracionInstitucional::ROLES + [Rol::SUPERADMINISTRADOR => 'Superadministrador'];
 
-    public const ESTADOS = ['activa' => 'Activa', 'pendiente' => 'Pendiente', 'inactiva' => 'No activa', 'eliminada' => 'Baja histórica'];
+    public const ESTADOS = ['activa' => 'Activa', 'pendiente' => 'Pendiente', 'pendiente_activacion' => 'Pendiente de activación', 'inactiva' => 'No activa', 'eliminada' => 'Baja histórica'];
 
     public const OPERACIONES = ConsultaAdministracionInstitucional::OPERACIONES + [
         'superadministracion.inicializar' => 'Alta inicial de Superadministrador',
@@ -50,7 +51,8 @@ final class ConsultaAdministracionGlobal
 
     public function cuentas(array $filtros): LengthAwarePaginator
     {
-        $consulta = User::withTrashed()->select(['users.id', 'users.name', 'users.email', 'users.estado_cuenta', 'users.deleted_at'])
+        $consulta = User::withTrashed()->select(['users.id', 'users.name', 'users.email', 'users.estado_cuenta', 'users.deleted_at', 'users.activacion_pendiente'])
+            ->with('ultimaInvitacion', fn ($q) => $q->select(InvitacionCuenta::CAMPOS_PANEL))
             ->withAggregate('instituciones as instituciones_count', DB::raw('DISTINCT instituciones.id'), 'count')
             ->withExists(['asignacionesGlobales as tiene_rol_global' => $this->asignacionGlobal(...)]);
         if (isset($filtros['q'])) {
@@ -61,6 +63,7 @@ final class ConsultaAdministracionGlobal
         match ($filtros['estado'] ?? null) {
             'eliminada' => $consulta->onlyTrashed(),
             'inactiva' => $consulta->withoutTrashed()->whereNotIn('users.estado_cuenta', ['activa', 'pendiente']),
+            'pendiente_activacion' => $consulta->withoutTrashed()->where('users.activacion_pendiente', true),
             'activa', 'pendiente' => $consulta->withoutTrashed()->where('users.estado_cuenta', $filtros['estado']),
             default => null,
         };
@@ -82,6 +85,7 @@ final class ConsultaAdministracionGlobal
     public function cuenta(int $id): User
     {
         return User::withTrashed()->with([
+            'ultimaInvitacion' => fn ($q) => $q->select(InvitacionCuenta::CAMPOS_PANEL),
             'asignacionesInstitucionales' => fn ($q) => $q->with([
                 'rol', 'institucion' => fn ($q) => $q->withTrashed(),
             ])->withExists(['revocaciones as revocada' => fn ($q) => $q->whereNull('restaurado_en')
@@ -109,7 +113,7 @@ final class ConsultaAdministracionGlobal
     {
         return $institucion->usuarios()
             ->tap($this->rolAdministrador(...))
-            ->select(['users.id', 'users.name', 'users.email', 'users.estado_cuenta', 'users.deleted_at'])
+            ->select(['users.id', 'users.name', 'users.email', 'users.estado_cuenta', 'users.deleted_at', 'users.activacion_pendiente'])
             ->orderBy('users.name')->orderBy('users.id')->paginate(12);
     }
 
