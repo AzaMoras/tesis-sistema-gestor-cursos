@@ -11,6 +11,8 @@ class GrupoInstructor extends Pivot
 
     public $timestamps = false;
 
+    public $incrementing = true;
+
     protected $foreignKey = 'grupo_id';
 
     protected $relatedKey = 'instructor_id';
@@ -21,7 +23,7 @@ class GrupoInstructor extends Pivot
 
     protected function casts(): array
     {
-        return ['fecha_asignacion' => 'datetime'];
+        return ['fecha_asignacion' => 'datetime', 'finalizada_at' => 'datetime'];
     }
 
     public function grupo(): BelongsTo
@@ -31,6 +33,11 @@ class GrupoInstructor extends Pivot
 
     public function instructor(): BelongsTo
     {
-        return $this->belongsTo(Instructor::class, 'instructor_id');
+        return $this->belongsTo(Instructor::class, 'instructor_id')->withTrashed();
+    }
+
+    public function finalizador(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'finalizada_por')->withTrashed();
     }
 }

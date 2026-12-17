@@ -6,6 +6,7 @@ use App\Models\Curso;
 use App\Models\Edicion;
 use App\Models\Grupo;
 use App\Models\Inscripcion;
+use App\Models\Instructor;
 use App\Models\Institucion;
 use App\Models\Participante;
 use App\Models\User;
@@ -119,8 +120,11 @@ final class AutorizacionInstitucional
     {
         $roles = $actor->rolesEnInstitucion($institucionId)->pluck('roles.clave');
         if ($roles->contains('instructor') && $roles->intersect(['administrador', 'coordinador'])->isEmpty()
-            && ! $grupo->instructores()->where('instructores.user_id', $actor->getKey())->exists()) {
-            throw new AuthorizationException('El instructor no está asignado a este grupo.');
+            && ! $grupo->instructores()->where('instructores.user_id', $actor->getKey())
+                ->wherePivot('fecha_asignacion', '<=', now()->utc())
+                ->where('instructores.estado_validacion', Instructor::ESTADO_VALIDADO)
+                ->whereHas('usuario', fn ($consulta) => $consulta->where('estado_cuenta', 'activa'))->exists()) {
+            throw new AuthorizationException('Se requiere un perfil de instructor validado con asignación vigente a este grupo.');
         }
     }
 }

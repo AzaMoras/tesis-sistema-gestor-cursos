@@ -89,5 +89,8 @@
         </fieldset>
     </form>
     @endif
+    @if ($instructoresGrupo !== null || $historialInstructores !== null)
+        @include('gestion.instructores-grupo')
+    @endif
     <p class="gestion-volver"><a class="btn btn-outline" href="{{ route('gestion.'.$tipo.'.index', $institucion->id) }}">Volver al listado</a></p>
 @endsection

@@ -11,6 +11,8 @@ class Instructor extends Model
 {
     use SoftDeletes;
 
+    public const ESTADO_VALIDADO = 'validado';
+
     protected $table = 'instructores';
 
     protected $fillable = [
@@ -32,7 +34,8 @@ class Instructor extends Model
     {
         return $this->belongsToMany(Grupo::class, 'grupo_instructor', 'instructor_id', 'grupo_id')
             ->using(GrupoInstructor::class)
-            ->withPivot('funcion', 'fecha_asignacion');
+            ->wherePivotNull('finalizada_at')
+            ->withPivot('id', 'funcion', 'fecha_asignacion');
     }
 
 }

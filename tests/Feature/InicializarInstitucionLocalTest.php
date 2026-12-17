@@ -18,6 +18,8 @@ class InicializarInstitucionLocalTest extends TestCase
 
     private string $respaldo;
 
+    private array $permisosIniciales;
+
     private const RESPALDO = '¿Confirmas que el respaldo corresponde a esta base y comprobaste su restauración en un entorno separado?';
 
     private const PRIVILEGIOS = '¿Autorizas asignar los privilegios administrativos indicados a la cuenta mostrada?';
@@ -25,6 +27,7 @@ class InicializarInstitucionLocalTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->permisosIniciales = Permiso::query()->orderBy('clave')->pluck('clave')->all();
         $this->respaldo = sys_get_temp_dir().'/aula-verde-init-'.bin2hex(random_bytes(12)).'.sql';
         file_put_contents($this->respaldo, '-- Archivo ficticio exclusivo del test de checksum; no es un respaldo real.');
     }
@@ -48,9 +51,10 @@ class InicializarInstitucionLocalTest extends TestCase
 
     private function sinEscrituras(): void
     {
-        foreach (['instituciones', 'roles', 'permisos', 'rol_permiso', 'usuario_rol', 'bitacora'] as $tabla) {
+        foreach (['instituciones', 'roles', 'rol_permiso', 'usuario_rol', 'bitacora'] as $tabla) {
             $this->assertDatabaseCount($tabla, 0);
         }
+        self::assertSame($this->permisosIniciales, Permiso::query()->orderBy('clave')->pluck('clave')->all());
     }
 
     public function test_inicializa_cuenta_elegida_preserva_credenciales_y_permite_gestion(): void
@@ -83,9 +87,10 @@ class InicializarInstitucionLocalTest extends TestCase
             $this->artisan('aula-verde:inicializar-institucion', $this->opciones($usuario))
                 ->expectsConfirmation(self::RESPALDO, 'yes')->expectsConfirmation(self::PRIVILEGIOS, 'yes')->assertSuccessful();
         }
-        foreach (['instituciones', 'roles', 'permisos', 'rol_permiso', 'usuario_rol', 'bitacora', 'users'] as $tabla) {
+        foreach (['instituciones', 'roles', 'rol_permiso', 'usuario_rol', 'bitacora', 'users'] as $tabla) {
             $this->assertDatabaseCount($tabla, 1);
         }
+        self::assertEqualsCanonicalizing([...$this->permisosIniciales, 'cursos.gestionar'], Permiso::query()->pluck('clave')->all());
     }
 
     public function test_no_adivina_usuario_y_puede_pedir_identificacion_explicita(): void
@@ -181,7 +186,7 @@ class InicializarInstitucionLocalTest extends TestCase
         self::assertSame('Nombre conservado', $rol->fresh()->nombre);
         self::assertSame('Descripción conservada', $permiso->fresh()->descripcion);
         $this->assertDatabaseCount('roles', 1);
-        $this->assertDatabaseCount('permisos', 1);
+        self::assertEqualsCanonicalizing([...$this->permisosIniciales, 'cursos.gestionar'], Permiso::query()->pluck('clave')->all());
     }
 
     public function test_no_interaction_no_omite_las_confirmaciones(): void

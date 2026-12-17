@@ -17,7 +17,7 @@
             @elseif ($usuario->hasVerifiedEmail())
                 <p>Tu correo electrónico está verificado.</p>
             @endif
-            @if ($mostrarMisCursos || $puedeGestionar)
+            @if ($mostrarMisCursos || $puedeGestionar || $mostrarAgenda || $mostrarAsistencia)
                 <div class="cuenta-contextos">
                     @if ($mostrarMisCursos)
                         <div class="cuenta-contexto">
@@ -33,6 +33,16 @@
                                 <h2>Como personal de gestión</h2>
                             @endif
                             <a class="btn btn-primary cuenta-panel" href="{{ route('gestion.instituciones') }}"><x-icon name="grid" :size="18" />Panel de gestión</a>
+                        </div>
+                    @endif
+                    @if ($mostrarAgenda)
+                        <div class="cuenta-contexto">
+                            <a class="btn btn-primary" href="{{ route('agenda.instituciones') }}"><x-icon name="clock" :size="18" />Agenda del instructor</a>
+                        </div>
+                    @endif
+                    @if ($mostrarAsistencia)
+                        <div class="cuenta-contexto">
+                            <a class="btn btn-primary" href="{{ route('asistencia.institucional') }}">Asistencia institucional</a>
                         </div>
                     @endif
                 </div>

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Bitacora;
 use App\Models\Curso;
+use App\Models\Grupo;
 use App\Models\Inscripcion;
 use App\Models\Institucion;
 use App\Models\MaterialCurso;
@@ -11,6 +13,7 @@ use App\Models\Participante;
 use App\Models\Permiso;
 use App\Models\Rol;
 use App\Models\RolPermiso;
+use App\Models\Sesion;
 use App\Models\User;
 use App\Models\UsuarioRol;
 use App\Services\InscripcionService;
@@ -56,6 +59,63 @@ class AulaVirtualTest extends InscripcionPublicaTestCase
         $this->actingAs($otro)->get($this->aula())->assertNotFound()->assertDontSee('Material privado publicado');
         $this->get('/mis-cursos')->assertOk()->assertDontSee('Entrar al aula')->assertSee('Todavía no tienes inscripciones');
         $this->get($this->aula(999999))->assertNotFound();
+    }
+
+    public function test_sesiones_privadas_exigen_vigencia_explicita_y_pertenencia_al_grupo(): void
+    {
+        $this->edicion->forceFill(['modalidad' => 'acompanada'])->save();
+        $this->record(Sesion::class, [
+            'grupo_id' => $this->grupo->id, 'titulo' => 'Clase privada',
+            'inicio_at' => now()->addHour(), 'fin_at' => now()->addHours(2), 'enlace_virtual' => 'https://meet.google.com/privada',
+        ]);
+        $otroGrupo = $this->record(Grupo::class, [
+            'edicion_id' => $this->edicion->id, 'codigo' => 'OTRO-GRUPO', 'estado' => 'abierta',
+        ]);
+        $this->record(Sesion::class, [
+            'grupo_id' => $otroGrupo->id, 'titulo' => 'Clase de otro grupo',
+            'inicio_at' => now()->addHour(), 'fin_at' => now()->addHours(2), 'enlace_virtual' => 'https://meet.google.com/otrogrupo',
+        ]);
+
+        $this->actingAs($this->usuario)->get($this->aula())->assertOk()
+            ->assertSee('Material privado publicado')->assertDontSee('Clase privada')->assertDontSee('https://meet.google.com/privada');
+        $this->inscripcion->forceFill(['acceso_inicia_at' => now()])->save();
+        $this->get($this->aula())->assertOk()->assertDontSee('Acceso sin vencimiento')->assertDontSee('https://meet.google.com/privada');
+        $this->edicion->forceFill(['tipo_vigencia' => 'con_vencimiento', 'duracion_acceso_dias' => 30])->save();
+        $this->get($this->aula())->assertOk()->assertDontSee('Acceso sin vencimiento')->assertDontSee('https://meet.google.com/privada');
+        $this->inscripcion->forceFill(['acceso_vence_at' => now()->addDay()])->save();
+        $this->get($this->aula())->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Clase privada')->assertSee('https://meet.google.com/privada')
+            ->assertDontSee('Clase de otro grupo')->assertDontSee('https://meet.google.com/otrogrupo');
+        $this->edicion->forceFill(['tipo_vigencia' => 'sin_vencimiento', 'duracion_acceso_dias' => null])->save();
+        $this->get($this->aula())->assertOk()->assertSee('https://meet.google.com/privada');
+
+        $this->inscripcion->forceFill(['acceso_vence_at' => now()])->save();
+        $this->get($this->aula())->assertForbidden()->assertDontSee('https://meet.google.com/privada');
+    }
+
+    public function test_aula_omite_enlaces_inseguros_cancelados_y_de_modalidad_autogestionada(): void
+    {
+        $this->edicion->forceFill(['modalidad' => 'acompanada', 'tipo_vigencia' => 'sin_vencimiento'])->save();
+        $this->inscripcion->forceFill(['acceso_inicia_at' => now()])->save();
+        $this->record(Bitacora::class, [
+            'institucion_id' => $this->institucion->id, 'accion' => 'vigencia.activar',
+            'entidad' => 'inscripciones', 'registro_id' => $this->inscripcion->id, 'fecha_accion' => now(),
+            'detalles_json' => ['tipo' => 'sin_vencimiento', 'inicio' => now()->toIso8601String(), 'vencimiento' => null],
+        ]);
+        $this->edicion->forceFill(['tipo_vigencia' => 'con_vencimiento', 'duracion_acceso_dias' => 30])->save();
+        foreach ([
+            ['titulo' => 'Cancelada de prueba', 'estado' => 'cancelada', 'enlace_virtual' => 'https://meet.google.com/cancelada'],
+            ['titulo' => 'Enlace inseguro', 'estado' => 'programada', 'enlace_virtual' => 'http://meet.google.com/insegura'],
+        ] as $datos) {
+            $this->record(Sesion::class, $datos + [
+                'grupo_id' => $this->grupo->id, 'inicio_at' => now()->addHour(), 'fin_at' => now()->addHours(2),
+            ]);
+        }
+        $this->actingAs($this->usuario)->get($this->aula())->assertOk()
+            ->assertSee('Cancelada de prueba')->assertDontSee('https://meet.google.com/cancelada')
+            ->assertSee('Enlace inseguro')->assertDontSee('http://meet.google.com/insegura');
+        $this->edicion->forceFill(['modalidad' => 'autogestionado'])->save();
+        $this->get($this->aula())->assertOk()->assertDontSee('Sesiones virtuales')->assertDontSee('Cancelada de prueba');
     }
 
     public function test_cancelada_pendiente_o_fecha_inconsistente_no_conceden_acceso_y_conservan_historial(): void

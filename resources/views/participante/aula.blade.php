@@ -2,6 +2,7 @@
 @section('titulo', 'Aula virtual')
 @section('clase_cuerpo', 'sitio-publico pagina-aula')
 @push('estilos')
+    <link rel="stylesheet" href="{{ asset('css/academico.css') }}">
     <link rel="stylesheet" href="{{ asset('css/aula.css') }}">
 @endpush
 @section('contenido')
@@ -22,6 +23,22 @@
                     <a class="btn btn-outline" href="{{ route('mis-cursos') }}">Volver a Mis cursos</a>
                 </aside>
                 <section class="aula-contenidos" aria-label="Módulos y recursos educativos">
+                    @if ($sesiones !== null)
+                        <section class="aula-modulo" id="sesiones-virtuales" aria-labelledby="titulo-sesiones-virtuales">
+                            <h2 id="titulo-sesiones-virtuales">Sesiones virtuales</h2>
+                            <p>Hora de Ciudad de México.</p>
+                            <ul class="aula-materiales">
+                                @forelse ($sesiones as $sesion)
+                                    <li><x-sesion-virtual :sesion="$sesion" /></li>
+                                @empty
+                                    <li>No hay sesiones virtuales para tu grupo.</li>
+                                @endforelse
+                            </ul>
+                            {{ $sesiones->links() }}
+                        </section>
+                    @elseif ($inscripcion->grupo?->edicion?->modalidad === 'acompanada')
+                        <p>La consulta de sesiones requiere una inscripción con vigencia configurada.</p>
+                    @endif
                     <div class="aula-introduccion"><h2>Comienza a explorar</h2><p>Consulta cada módulo y abre los recursos publicados por tu institución. Los enlaces externos se abren en una pestaña nueva.</p></div>
                     @forelse ($modulos as $modulo)
                         <article class="aula-modulo" id="modulo-{{ $modulo->id }}" aria-labelledby="titulo-modulo-{{ $modulo->id }}" tabindex="-1">

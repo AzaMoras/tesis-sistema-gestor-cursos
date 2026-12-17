@@ -2,7 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\AsignarInstructorRequest;
+use App\Http\Requests\FinalizarAsignacionInstructorRequest;
+use App\Services\AsignacionInstructorService;
+use App\Services\ConsultaInstructoresGrupoService;
 use App\Services\GestionOfertaService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -39,7 +44,7 @@ class GestionOfertaController extends Controller
         return view('gestion.index', compact('institucion', 'tipo', 'registros'))->with('oferta', $this->oferta);
     }
 
-    public function formulario(Request $request)
+    public function formulario(Request $request, ConsultaInstructoresGrupoService $consultaInstructores)
     {
         [$institucion, $tipo] = $this->contexto($request);
         $id = $request->route('registro');
@@ -57,7 +62,30 @@ class GestionOfertaController extends Controller
             default => collect(),
         };
 
-        return view('gestion.formulario', compact('institucion', 'tipo', 'registro', 'editable', 'datos', 'padres', 'soloLectura', 'puedeEditar', 'cursoPublicado', 'camposCurso'));
+        $instructoresGrupo = null;
+        $historialInstructores = null;
+        $periodoASustituir = null;
+        $filtrosInstructores = [];
+        if ($soloLectura && $tipo === 'grupos' && $registro->edicion->modalidad === 'acompanada') {
+            $filtrosInstructores = $request->validate([
+                'nombre_instructor' => ['nullable', 'string', 'max:180'],
+                'instructores' => ['nullable', Rule::in(['elegibles', 'asignados', 'historial'])],
+                'sustituir' => ['nullable', 'integer', 'min:1'],
+            ]);
+            $filtro = $filtrosInstructores['instructores'] ?? 'elegibles';
+            $nombre = $filtrosInstructores['nombre_instructor'] ?? null;
+            if ($filtro === 'historial') {
+                $historialInstructores = $consultaInstructores->historial($registro, $nombre);
+            } else {
+                if ($filtro === 'elegibles' && isset($filtrosInstructores['sustituir'])) {
+                    $periodoASustituir = $registro->periodosInstructor()->whereNull('finalizada_at')
+                        ->with('instructor.usuario')->findOrFail($filtrosInstructores['sustituir']);
+                }
+                $instructoresGrupo = $consultaInstructores->consultar($registro, $nombre, $filtro === 'asignados', $periodoASustituir?->id);
+            }
+        }
+
+        return view('gestion.formulario', compact('institucion', 'tipo', 'registro', 'editable', 'datos', 'padres', 'soloLectura', 'puedeEditar', 'cursoPublicado', 'camposCurso', 'instructoresGrupo', 'historialInstructores', 'periodoASustituir', 'filtrosInstructores'));
     }
 
     public function guardar(Request $request)
@@ -66,6 +94,32 @@ class GestionOfertaController extends Controller
         $this->oferta->guardar($request->user(), $institucion->id, $tipo, $request->route('registro'), $request->all());
 
         return redirect()->route('gestion.'.$tipo.'.index', $institucion->id)->with('status', 'Registro guardado correctamente.');
+    }
+
+    public function asignarInstructor(AsignarInstructorRequest $request, AsignacionInstructorService $asignaciones): RedirectResponse
+    {
+        $institucion = $request->attributes->get('institucion_autorizada');
+        $grupo = (int) $request->route('registro');
+        $asignaciones->asignar($request->user(), $institucion->id, $grupo, (int) $request->validated('instructor_id'));
+
+        return redirect()->route('gestion.grupos.show', [
+            $institucion->id, $grupo, 'instructores' => 'asignados',
+        ])->with('status', 'Instructor asignado correctamente.');
+    }
+
+    public function finalizarInstructor(FinalizarAsignacionInstructorRequest $request, AsignacionInstructorService $asignaciones): RedirectResponse
+    {
+        $institucion = $request->attributes->get('institucion_autorizada')->id;
+        $grupo = (int) $request->route('registro');
+        $sustituto = $request->validated('instructor_id');
+        $asignaciones->finalizar(
+            $request->user(), $institucion, $grupo, (int) $request->route('periodo'),
+            $request->validated('motivo_finalizacion'), $sustituto === null ? null : (int) $sustituto,
+        );
+
+        return redirect()->route('gestion.grupos.show', [
+            $institucion, $grupo, 'instructores' => 'asignados',
+        ])->with('status', $sustituto === null ? 'Asignación finalizada correctamente.' : 'Instructor sustituido correctamente.');
     }
 
     public function publicar(Request $request)

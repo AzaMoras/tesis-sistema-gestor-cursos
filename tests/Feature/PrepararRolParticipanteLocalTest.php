@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Bitacora;
+use App\Models\Permiso;
 use App\Models\Rol;
 use App\Models\User;
 use App\Models\UsuarioRol;
@@ -47,6 +48,7 @@ class PrepararRolParticipanteLocalTest extends InscripcionPublicaTestCase
 
     public function test_prepara_idempotentemente_sin_asignar_roles_o_permisos_y_preserva_cuentas(): void
     {
+        $permisos = Permiso::query()->orderBy('clave')->pluck('clave')->all();
         $atributos = $this->operador->fresh()->getAttributes();
         for ($i = 0; $i < 2; $i++) {
             $this->artisan('aula-verde:preparar-rol-participante', $this->opciones())
@@ -55,7 +57,7 @@ class PrepararRolParticipanteLocalTest extends InscripcionPublicaTestCase
         }
         self::assertSame(1, Rol::where('clave', 'participante')->count());
         $this->assertDatabaseCount('usuario_rol', 1);
-        $this->assertDatabaseCount('permisos', 0);
+        self::assertSame($permisos, Permiso::query()->orderBy('clave')->pluck('clave')->all());
         $this->assertDatabaseCount('rol_permiso', 0);
         $this->assertDatabaseCount('inscripciones', 0);
         $this->assertDatabaseCount('bitacora', 1);

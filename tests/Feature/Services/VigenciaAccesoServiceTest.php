@@ -153,14 +153,14 @@ class VigenciaAccesoServiceTest extends ServiceTestCase
         $this->configurar();
         $enrollment = $this->enrollment();
         $user = $this->userWithRole('instructor');
-        $instructor = $this->record(Instructor::class, ['user_id' => $user->id, 'especialidad' => 'Capacitación virtual']);
+        $instructor = $this->record(Instructor::class, ['user_id' => $user->id, 'especialidad' => 'Capacitación virtual', 'estado_validacion' => 'validado']);
         $this->grant($user, 'inscripciones.gestionar', role: 'instructor');
         $service = $this->app->make(VigenciaAccesoService::class);
         $this->rejects(fn () => $service->activar($user, $this->institucion->id, $enrollment->id), AuthorizationException::class);
         $service->activar($this->admin, $this->institucion->id, $enrollment->id);
         $this->rejects(fn () => $service->exigirPuedeIniciar($user, $this->institucion->id, $enrollment->id), AuthorizationException::class);
         $this->rejects(fn () => $service->aplicarProrrogaGratuita($user, $this->institucion->id, $enrollment->id), AuthorizationException::class);
-        $this->record(GrupoInstructor::class, ['grupo_id' => $this->grupo->id, 'instructor_id' => $instructor->id]);
+        $this->record(GrupoInstructor::class, ['grupo_id' => $this->grupo->id, 'instructor_id' => $instructor->id, 'fecha_asignacion' => now()]);
         self::assertSame($enrollment->id, $service->exigirPuedeIniciar($user, $this->institucion->id, $enrollment->id)->id);
     }
 }
