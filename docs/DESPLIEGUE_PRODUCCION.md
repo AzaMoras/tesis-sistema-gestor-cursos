@@ -1,5 +1,7 @@
 # Despliegue de Aula Verde en producción
 
+Para el procedimiento de la candidata, incluyendo el servicio `scheduler`, consulta la [guía de Hostinger](RELEASE_HOSTINGER.md).
+
 ## Alcance e integración
 
 Esta guía parte de una versión revisada que reúne 07B, 08A y 08B. La rama de 08B conserva la base PostgreSQL que ya tenía el repositorio hasta integrar 08A. Antes de preparar datos o arrancar servicios, comprueba que el Compose integrado contiene MariaDB y que los archivos privados terminan en `-mariadb.env`.
