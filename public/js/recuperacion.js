@@ -1,10 +1,11 @@
-const fragmentoRecuperacion = window.location.hash.slice(1);
+function leerCodigoDeCorreo() {
+    const fragmento = window.location.hash.slice(1);
+    if (!fragmento) return;
 
-if (fragmentoRecuperacion) {
     window.history.replaceState(null, '', window.location.pathname);
 
     try {
-        const codigo = decodeURIComponent(fragmentoRecuperacion);
+        const codigo = decodeURIComponent(fragmento);
         const campo = document.getElementById('codigo');
 
         if (codigo.length <= campo.maxLength && /^[A-Za-z0-9+/]+={0,2}$/.test(codigo)) {
@@ -18,3 +19,6 @@ if (fragmentoRecuperacion) {
         }
     }
 }
+
+leerCodigoDeCorreo();
+window.addEventListener('hashchange', leerCodigoDeCorreo);

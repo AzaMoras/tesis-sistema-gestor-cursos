@@ -1,0 +1,79 @@
+[
+  {
+    "clave": "RED", "categoria": "Infraestructura digital", "titulo": "Fundamentos de redes informáticas",
+    "descripcion": "Introducción al intercambio de datos entre equipos, desde una red doméstica hasta el acceso a un servicio en Internet. Oferta ficticia para demostración.",
+    "objetivos": "Distinguir dispositivos y topologías, interpretar el papel de una dirección IP y explicar qué ocurre cuando se resuelve un nombre de dominio.",
+    "modalidad": "autogestionado", "precio": "0.00", "cupo": 1,
+    "modulos": [
+      ["Redes y dispositivos", "Identifica nodos, enlaces y capas de comunicación en una red de ejemplo.", "https://www.rfc-editor.org/rfc/rfc1122"],
+      ["Direccionamiento IP", "Describe cómo se identifica un origen y un destino al entregar paquetes.", "https://www.rfc-editor.org/rfc/rfc791"],
+      ["Resolución de nombres", "Relaciona un nombre de dominio con la función de los resolutores y servidores DNS.", "https://www.rfc-editor.org/rfc/rfc1034"]
+    ]
+  },
+  {
+    "clave": "SEG", "categoria": "Infraestructura digital", "titulo": "Introducción a la ciberseguridad",
+    "descripcion": "Hábitos de protección personal para reducir riesgos de suplantación y pérdida de acceso. Oferta ficticia para demostración.",
+    "objetivos": "Reconocer señales de fraude, elegir medidas de autenticación y explicar cómo reportar incidentes sospechosos.",
+    "modalidad": "acompanada", "precio": "0.00", "cupo": 16, "instructor": "instructor1",
+    "modulos": [
+      ["Higiene digital", "Identifica medidas cotidianas para proteger una cuenta.", "https://www.cisa.gov/secure-our-world"],
+      ["Autenticación multifactor", "Distingue factores y evalúa qué cuentas proteger primero.", "https://www.cisa.gov/secure-our-world/turn-mfa"],
+      ["Identificación y reporte de fraude", "Reconoce señales en mensajes sospechosos y practica el reporte mediante canales oficiales.", "https://www.cisa.gov/secure-our-world/recognize-and-report-phishing"]
+    ]
+  },
+  {
+    "clave": "WEB", "categoria": "Desarrollo de software", "titulo": "Desarrollo web con HTML y CSS",
+    "descripcion": "Construcción de una página informativa accesible que se adapta a pantallas pequeñas. Oferta ficticia para demostración.",
+    "objetivos": "Organizar contenido con HTML semántico, aplicar reglas de CSS y resolver una distribución responsiva.",
+    "modalidad": "autogestionado", "precio": "0.00", "cupo": 20,
+    "modulos": [
+      ["Estructura semántica", "Organiza títulos, secciones, enlaces e imágenes de una página informativa.", "https://developer.mozilla.org/es/docs/Learn_web_development/Core/Structuring_content"],
+      ["Estilos y modelo de caja", "Aplica selectores, cascada y espaciado para dar jerarquía al contenido.", "https://developer.mozilla.org/es/docs/Learn_web_development/Core/Styling_basics"],
+      ["Distribución responsiva", "Lee las opciones de diseño y compara una cuadrícula con una distribución flexible.", "https://developer.mozilla.org/es/docs/Learn_web_development/Core/CSS_layout"]
+    ]
+  },
+  {
+    "clave": "LIN", "categoria": "Infraestructura digital", "titulo": "Fundamentos de Linux",
+    "descripcion": "Introducción al uso de la terminal, navegación por archivos y organización del trabajo con comandos básicos. Oferta ficticia para demostración.",
+    "objetivos": "Navegar por directorios, interpretar permisos y explicar la conexión entre comandos mediante tuberías.",
+    "modalidad": "autogestionado", "precio": "0.00", "cupo": 18,
+    "modulos": [
+      ["Terminal y sistema de archivos", "Distingue rutas absolutas y relativas en un directorio de práctica.", "https://ubuntu.com/tutorials/command-line-for-beginners"],
+      ["Permisos de los archivos", "Interpreta lectura, escritura y ejecución para propietario, grupo y otros.", "https://www.gnu.org/software/coreutils/manual/html_node/File-permissions.html"],
+      ["Tuberías de comandos", "Sigue el recorrido de la salida estándar en una tubería sencilla.", "https://www.gnu.org/software/bash/manual/html_node/Pipelines.html"]
+    ]
+  },
+  {
+    "clave": "AMB", "categoria": "Sostenibilidad", "titulo": "Educación ambiental y sostenibilidad",
+    "descripcion": "Análisis introductorio de hábitos de consumo y acciones ambientales que una comunidad puede observar y medir. Oferta ficticia para demostración.",
+    "objetivos": "Relacionar problemas cotidianos con los ODS, explicar el cambio climático y proponer una acción ambiental medible.",
+    "modalidad": "acompanada", "precio": "180.00", "cupo": 12, "instructor": "instructor2",
+    "modulos": [
+      ["Objetivos de Desarrollo Sostenible", "Elige objetivos con relación directa a tu comunidad y explica por qué.", "https://sdgs.un.org/goals"],
+      ["Cambio climático", "Relaciona fuentes de emisiones, impactos y adaptación.", "https://science.nasa.gov/climate-change/what-is-climate-change/"],
+      ["Acción individual y comunitaria", "Diseña un indicador sencillo para dar seguimiento a un cambio de hábitos.", "https://www.epa.gov/recycle/recycling-basics-and-benefits"]
+    ]
+  },
+  {
+    "clave": "NUBE", "categoria": "Infraestructura digital", "titulo": "Introducción a la computación en la nube",
+    "descripcion": "Conceptos de infraestructura y servicios administrados en la nube mediante ejemplos de una organización ficticia. Oferta ficticia para demostración.",
+    "objetivos": "Distinguir modelos de implementación y de servicio, y comparar escalabilidad, disponibilidad y costos.",
+    "modalidad": "acompanada", "precio": "240.00", "cupo": 14, "instructor": "instructor1",
+    "modulos": [
+      ["Conceptos de computación en la nube", "Reconoce recursos bajo demanda y modelos de implementación.", "https://learn.microsoft.com/es-es/training/modules/describe-cloud-compute/"],
+      ["Modelos de servicio", "Compara las responsabilidades de un equipo en IaaS, PaaS y SaaS.", "https://learn.microsoft.com/es-es/training/modules/describe-cloud-service-types/"],
+      ["Ventajas y criterios de adopción", "Evalúa escalabilidad, disponibilidad y administración en un caso sencillo.", "https://learn.microsoft.com/es-es/training/modules/describe-benefits-use-cloud-services/"]
+    ]
+  },
+  {
+    "clave": "DAT", "categoria": "Infraestructura digital", "titulo": "Datos abiertos para proyectos comunitarios",
+    "descripcion": "Ejercicios para formular preguntas, revisar datos y explicar su procedencia. Oferta ficticia para demostración.",
+    "objetivos": "Localizar datos abiertos, documentar sus límites y explicar las conclusiones obtenidas.",
+    "modalidad": "autogestionado", "precio": "0.00", "cupo": 16,
+    "modulos": [
+      ["Búsqueda y procedencia", "Selecciona un conjunto de datos y documenta su fuente.", "https://datos.gob.mx/"],
+      ["Calidad y actualidad", "Identifica fechas, cobertura y valores faltantes antes de comparar.", "https://www.inegi.org.mx/datos/"],
+      ["Comunicación de resultados", "Explica un resultado junto con la definición original de su indicador.", "https://unstats.un.org/sdgs/indicators/Global%20Indicator%20Framework%20after%202025%20review_Spa.pdf"]
+    ]
+  }
+]

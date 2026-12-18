@@ -69,7 +69,7 @@ class AdministracionUsuariosServiceTest extends ServiceTestCase
         self::assertTrue($validacion->fecha_accion->equalTo(now()));
         self::assertSame('pendiente', $validacion->detalles_json['estado_perfil_anterior']);
         self::assertSame('validado', $validacion->detalles_json['estado_perfil_nuevo']);
-        $this->assertDatabaseCount('permisos', 1);
+        $this->assertDatabaseHas('permisos', ['clave' => AdministracionUsuariosService::PERMISO]);
         $this->assertDatabaseCount('rol_permiso', 1);
     }
 

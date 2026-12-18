@@ -55,7 +55,13 @@ class Grupo extends Model
     {
         return $this->belongsToMany(Instructor::class, 'grupo_instructor', 'grupo_id', 'instructor_id')
             ->using(GrupoInstructor::class)
-            ->withPivot('funcion', 'fecha_asignacion');
+            ->wherePivotNull('finalizada_at')
+            ->withPivot('id', 'funcion', 'fecha_asignacion');
+    }
+
+    public function periodosInstructor(): HasMany
+    {
+        return $this->hasMany(GrupoInstructor::class, 'grupo_id');
     }
 
 }

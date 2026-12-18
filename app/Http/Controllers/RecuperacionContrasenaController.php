@@ -53,7 +53,7 @@ final class RecuperacionContrasenaController extends Controller
 
         if (! $correcto) {
             return redirect()->route('password.reset', status: 303)->withInput($request->only('email'))
-                ->withErrors(['codigo' => 'No pudimos restablecer la contraseña con esos datos. Vuelve a abrir el enlace o solicita uno nuevo.']);
+                ->withErrors(['codigo' => 'No pudimos restablecer la contraseña con esos datos. Revisa el código o solicita uno nuevo.']);
         }
 
         // Conserva el curso seleccionado por el servidor en la sesión de invitado.

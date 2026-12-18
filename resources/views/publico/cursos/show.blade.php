@@ -36,6 +36,9 @@
             @if ($curso->requisitos_count !== $curso->requisitos->count())
                 <p class="catalogo-aviso">Hay condiciones que requieren confirmación institucional antes de solicitar la inscripción.</p>
             @endif
+            @if (config('operacion.requisitos_documentales') && auth('web')->user()?->participante && $curso->requisitos->contains('requiere_documento', true))
+                <p><a href="{{ route('requisitos.propios', $curso) }}">Entregar o consultar evidencias de requisitos</a></p>
+            @endif
             <p>Consulta las fechas, el precio y los criterios registrados de cada edición. La duración de la edición no determina por sí sola la vigencia de acceso académico.</p>
         </section>
         <section class="curso-seccion" aria-labelledby="ediciones-titulo">
@@ -72,7 +75,7 @@
                 <p class="catalogo-aviso">Este curso está publicado, pero todavía no tiene ediciones abiertas para consultar.</p>
             @endforelse
         </section>
-        <aside class="catalogo-aviso" aria-labelledby="inscripcion-titulo"><h2 id="inscripcion-titulo">¿Te interesa este curso?</h2><p>Elige un grupo gratuito habilitado y confirma expresamente tu inscripción. Consultar esta página no reserva plazas. Las ediciones de pago todavía no admiten inscripción en línea.</p>
+        <aside class="catalogo-aviso" aria-labelledby="inscripcion-titulo"><h2 id="inscripcion-titulo">¿Te interesa este curso?</h2><p>Elige un grupo habilitado y confirma expresamente tu inscripción. Consultar esta página no reserva plazas. {{ config('operacion.pagos_simulados') ? 'Las ediciones con precio habilitadas usan pagos simulados y revisión administrativa.' : 'Las ediciones de pago todavía no admiten inscripción en línea.' }}</p>
             @if (auth('web')->user()?->participante)<div class="button-row"><a class="btn btn-outline" href="{{ route('mis-cursos') }}">Ver Mis cursos</a></div>@endif
         </aside>
     </div>

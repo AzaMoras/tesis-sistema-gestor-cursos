@@ -105,10 +105,12 @@ class CancelacionInscripcionTest extends ServiceTestCase
         $inscripcion = $this->enrollment();
         $usuario = $this->userWithRole('instructor');
         $this->grant($usuario, 'inscripciones.gestionar', role: 'instructor');
-        $instructor = $this->record(Instructor::class, ['user_id' => $usuario->id, 'especialidad' => 'Capacitación virtual']);
+        $instructor = $this->record(Instructor::class, ['user_id' => $usuario->id, 'especialidad' => 'Capacitación virtual',
+            'estado_validacion' => 'validado', 'validado_por' => $this->admin->id]);
 
         $this->rejects(fn () => $this->cancelar($inscripcion, $usuario), AuthorizationException::class);
-        $instructor->grupos()->attach($this->grupo->id);
+        $this->record(\App\Models\GrupoInstructor::class, ['instructor_id' => $instructor->id,
+            'grupo_id' => $this->grupo->id, 'fecha_asignacion' => now()->subDay()]);
 
         self::assertSame('cancelada', $this->cancelar($inscripcion, $usuario)->estado);
     }

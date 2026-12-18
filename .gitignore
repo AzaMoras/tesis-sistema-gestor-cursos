@@ -16,6 +16,7 @@
 auth.json
 /node_modules
 /database/aula-verde-demo.sqlite*
+/database/aula-verde-seeder.sqlite*
 /public/build
 /public/hot
 /public/storage

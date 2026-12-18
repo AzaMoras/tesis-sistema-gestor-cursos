@@ -198,6 +198,11 @@ class GestionOfertaService
                 'cierre_inscripciones_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
                 'precio' => ['required', 'regex:/\A(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?\z/'],
                 'moneda' => ['required', Rule::in(['MXN'])],
+                'tipo_vigencia' => ['nullable', Rule::in(['sin_vencimiento', 'con_vencimiento'])],
+                'duracion_acceso_dias' => ['nullable', 'integer', 'between:1,65535'],
+                'prorroga_gratuita_dias' => ['nullable', 'integer', 'between:1,65535'],
+                'calificacion_minima' => ['nullable', 'decimal:0,2', 'between:0,100'],
+                'asistencia_minima' => ['nullable', 'decimal:0,2', 'between:0,100'],
             ],
             'grupos' => [
                 'edicion_id' => ['required', 'integer'],
@@ -223,6 +228,19 @@ class GestionOfertaService
             'before_or_equal' => 'El cierre de inscripciones no puede ser posterior a la fecha final.',
         ], ['categoria_id' => 'categoría', 'curso_id' => 'curso', 'edicion_id' => 'edición', 'cupo_maximo' => 'cupo', 'cierre_inscripciones_at' => 'cierre de inscripciones'])->validate();
         if ($tipo === 'ediciones') {
+            if (($valores['tipo_vigencia'] ?? null) === 'con_vencimiento'
+                && ($valores['duracion_acceso_dias'] ?? null) === null && (float) $valores['precio'] === 0.0) {
+                $valores['duracion_acceso_dias'] = 30;
+            }
+            $duracion = $valores['duracion_acceso_dias'] ?? null;
+            $prorroga = $valores['prorroga_gratuita_dias'] ?? null;
+            if ((($valores['tipo_vigencia'] ?? null) === 'con_vencimiento') !== ($duracion !== null)
+                || ($prorroga !== null && $duracion === null)) {
+                $this->error('tipo_vigencia', 'Define una duración o prórroga únicamente para una vigencia limitada.');
+            }
+            if ($valores['modalidad'] !== 'acompanada' && ($valores['asistencia_minima'] ?? null) > 0) {
+                $this->error('asistencia_minima', 'Solo las ediciones acompañadas pueden exigir asistencia.');
+            }
             $valores = $this->validarFechasEdicion($valores, $original instanceof Edicion && $original->exists ? $original : null, $abrir);
         }
         if ($tipo === 'ediciones' && ! $this->consulta('cursos', $institucion)->whereKey($valores['curso_id'])->exists()) {

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Bitacora;
 use App\Models\Inscripcion;
 use App\Models\User;
 use App\Services\Soporte\AuditoriaService;
@@ -9,6 +10,7 @@ use App\Services\Soporte\AutorizacionInstitucional;
 use App\Services\Soporte\PoliticaVigencia;
 use App\Services\Soporte\ReglasOperacion;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -21,11 +23,12 @@ final class VigenciaAccesoService
     ) {}
 
     /** Operación administrativa explícita; no aplica políticas retroactivamente. */
-    public function activar(User $actor, int $institucionId, int $inscripcionId): Inscripcion
+    public function activar(User $actor, int $institucionId, int $inscripcionId, ?int $grupoId = null): Inscripcion
     {
-        return DB::transaction(function () use ($actor, $institucionId, $inscripcionId): Inscripcion {
+        return DB::transaction(function () use ($actor, $institucionId, $inscripcionId, $grupoId): Inscripcion {
             $actor = $this->acceso->usuario($actor, $institucionId, 'inscripciones.gestionar');
             $inscripcion = $this->acceso->inscripcion($institucionId, $inscripcionId, true);
+            abort_if($grupoId !== null && $grupoId !== (int) $inscripcion->grupo_id, 404);
             $this->acceso->exigirGrupoInstructor($actor, $institucionId, $inscripcion->grupo);
             $this->exigirConfirmada($inscripcion);
             if ($inscripcion->acceso_inicia_at !== null) {
@@ -107,6 +110,78 @@ final class VigenciaAccesoService
             || $inscripcion->fecha_inscripcion === null || $inscripcion->fecha_inscripcion->gt(now())
             || $inscripcion->fecha_cancelacion !== null) {
             throw ValidationException::withMessages(['inscripcion' => 'Se necesita una inscripción confirmada y no cancelada.']);
+        }
+    }
+
+    public function eraElegible(Inscripcion $inscripcion, int $institucion, CarbonInterface $inicioSesion): bool
+    {
+        $confirmada = $this->reglas->estado('inscripcion.confirmada');
+        $cancelada = $this->reglas->estado('inscripcion.cancelada');
+        if (! $inscripcion->fecha_inscripcion || $inscripcion->fecha_inscripcion->gt($inicioSesion)
+            || ! $inscripcion->acceso_inicia_at || $inscripcion->acceso_inicia_at->gt($inicioSesion)
+            || $inscripcion->acceso_inicia_at->lt($inscripcion->fecha_inscripcion)
+            || ! in_array($inscripcion->estado, [$confirmada, $cancelada], true)
+            || ($inscripcion->estado === $cancelada && ! $inscripcion->fecha_cancelacion?->gt($inicioSesion))
+            || ($inscripcion->estado === $confirmada && $inscripcion->fecha_cancelacion !== null)) {
+            return false;
+        }
+
+        $eventos = Bitacora::query()->where('institucion_id', $institucion)->where('entidad', 'inscripciones')
+            ->where('registro_id', $inscripcion->id)
+            ->whereIn('accion', ['vigencia.activar', 'vigencia.prorroga_gratuita'])
+            ->when(DB::transactionLevel() > 0, fn ($consulta) => $consulta->sharedLock())->get();
+        $activaciones = $eventos->where('accion', 'vigencia.activar');
+        $prorrogas = $eventos->where('accion', 'vigencia.prorroga_gratuita');
+        $activacion = $activaciones->first()?->detalles_json;
+        $vence = $inscripcion->acceso_vence_at;
+        $prorroga = $inscripcion->prorroga_gratuita_aplicada_at;
+        $activada = $inscripcion->acceso_inicia_at;
+        if ($activaciones->count() > 1 || ($activaciones->isNotEmpty()
+            && (! is_array($activacion) || ! $this->fechaAuditada($activacion['inicio'] ?? null)?->eq($activada)
+                || ! array_key_exists('vencimiento', $activacion)))) {
+            return false;
+        }
+
+        if ($vence === null) {
+            return ($activacion['tipo'] ?? null) === 'sin_vencimiento' && $activacion['vencimiento'] === null
+                && $prorroga === null && $prorrogas->isEmpty();
+        }
+
+        $vencimientoInicial = $vence;
+        if ($prorroga !== null) {
+            $evento = $prorrogas->first();
+            $vencimientoInicial = $this->fechaAuditada($evento?->detalles_json['vencimiento_anterior'] ?? null);
+            $nuevo = $this->fechaAuditada($evento?->detalles_json['vencimiento_nuevo'] ?? null);
+            if ($prorrogas->count() !== 1 || ! $evento->fecha_accion->eq($prorroga)
+                || $prorroga->lt($activada) || ! $vencimientoInicial || ! $nuevo?->eq($vence)
+                || $vence->lte($vencimientoInicial) || $vence->lte($prorroga)) {
+                return false;
+            }
+        } elseif ($prorrogas->isNotEmpty()) {
+            return false;
+        }
+
+        if ($vencimientoInicial->lte($activada) || ($activacion !== null
+            && (($activacion['tipo'] ?? null) !== 'con_vencimiento'
+                || ! $this->fechaAuditada($activacion['vencimiento'])?->eq($vencimientoInicial)))) {
+            return false;
+        }
+
+        // Entre el vencimiento inicial y una prórroga tardía hubo un intervalo sin acceso.
+        return ($prorroga?->gt($inicioSesion) ? $vencimientoInicial : $vence)->gt($inicioSesion);
+    }
+
+    private function fechaAuditada(mixed $valor): ?CarbonImmutable
+    {
+        if (! is_string($valor)) {
+            return null;
+        }
+        try {
+            $fecha = CarbonImmutable::createFromFormat('!Y-m-d\TH:i:sP', $valor);
+
+            return $fecha && $fecha->toIso8601String() === $valor ? $fecha : null;
+        } catch (\InvalidArgumentException) {
+            return null;
         }
     }
 }

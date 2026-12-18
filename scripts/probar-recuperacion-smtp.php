@@ -1,12 +1,15 @@
 <?php
 
 use App\Models\User;
+use App\Services\RegistroParticipanteService;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rules\Password;
 use Symfony\Component\Mailer\Envelope;
 
 require __DIR__.'/../vendor/autoload.php';
@@ -42,7 +45,7 @@ try {
 
     $archivo = '/var/www/html/storage/app/private/aula38-prueba.sqlite';
     if (! $app->environment('testing') || $app->configurationIsCached()
-        || config('app.url') !== 'http://127.0.0.1:8388'
+        || ! preg_match('~\Ahttp://127\.0\.0\.1:[0-9]{4,5}\z~', config('app.url'))
         || config('database.default') !== 'sqlite'
         || config('database.connections.sqlite.database') !== $archivo
         || config('database.connections.sqlite.url')) {
@@ -50,7 +53,7 @@ try {
     }
 
     $modo = $argv[1] ?? '';
-    if ($modo === 'cuenta') {
+    if (in_array($modo, ['cuenta', 'cuenta-publica'], true)) {
         $correo = mb_strtolower(leerDato('Buzón de la única cuenta de prueba:'));
         if (! filter_var($correo, FILTER_VALIDATE_EMAIL)) {
             throw new ErrorPruebaRecuperacion('El buzón indicado no es válido.');
@@ -60,9 +63,25 @@ try {
             throw new ErrorPruebaRecuperacion('No se pudo inicializar la base de prueba.');
         }
 
-        DB::transaction(function () use ($correo): void {
+        $contrasena = null;
+        if ($modo === 'cuenta-publica') {
+            $contrasena = leerDato('Contraseña desechable para iniciar sesión en el ensayo:', true);
+            if (strlen($contrasena) > 72 || Validator::make(['contrasena' => $contrasena], [
+                'contrasena' => ['required', Password::min(12)->mixedCase()->numbers()->symbols()],
+            ])->fails()) {
+                throw new ErrorPruebaRecuperacion('La contraseña desechable no cumple los requisitos del registro.');
+            }
+        }
+
+        DB::transaction(function () use ($correo, $contrasena): void {
             if (User::withTrashed()->exists()) {
                 throw new ErrorPruebaRecuperacion('La base ya tiene una cuenta. Empieza con un volumen de prueba vacío.');
+            }
+
+            if ($contrasena !== null) {
+                app(RegistroParticipanteService::class)->registrar('Participante de ensayo', $correo, $contrasena);
+
+                return;
             }
 
             $usuario = new User(['name' => 'Prueba de recuperación', 'email' => $correo, 'password' => bin2hex(random_bytes(24))]);
@@ -85,8 +104,8 @@ try {
         exit(0);
     }
 
-    if (! in_array($modo, ['mailpit', 'brevo'], true)) {
-        throw new ErrorPruebaRecuperacion('Indica cuenta, estado, mailpit o brevo.');
+    if (! in_array($modo, ['mailpit', 'brevo', 'brevo-verificacion'], true)) {
+        throw new ErrorPruebaRecuperacion('Indica cuenta, cuenta-publica, estado, mailpit, brevo o brevo-verificacion.');
     }
 
     $usuarios = User::withTrashed()->limit(2)->get();
@@ -96,14 +115,15 @@ try {
     }
 
     $correo = $usuario->email;
-    if ($modo === 'brevo') {
+    if ($modo !== 'mailpit') {
         if (mb_strtolower(leerDato('Confirma el buzón autorizado:')) !== $correo
             || str_ends_with($correo, '.test')) {
             throw new ErrorPruebaRecuperacion('El buzón autorizado debe coincidir con la cuenta de prueba.');
         }
 
         $remitente = leerDato('Dirección del remitente validado en Brevo:');
-        if (! filter_var($remitente, FILTER_VALIDATE_EMAIL)) {
+        if (! filter_var($remitente, FILTER_VALIDATE_EMAIL)
+            || ($modo === 'brevo-verificacion' && ! str_ends_with(mb_strtolower($remitente), '@aulaverde.tech'))) {
             throw new ErrorPruebaRecuperacion('El remitente indicado no es válido.');
         }
 
@@ -130,15 +150,25 @@ try {
         $enviados++;
     });
 
-    $resultado = Artisan::call('queue:work', [
-        'connection' => 'mail',
-        '--queue' => 'mail',
-        '--stop-when-empty' => true,
-        '--max-jobs' => 2,
-        '--tries' => 3,
-        '--backoff' => 30,
-        '--timeout' => 30,
-    ]);
+    if ($modo === 'brevo-verificacion') {
+        if (! config('auth.verification.enabled') || ! config('auth.verification.private_delivery')
+            || $usuario->hasVerifiedEmail() || ! $usuario->participante()->exists()
+            || $usuario->asignacionesInstitucionales()->exists() || $usuario->asignacionesGlobales()->exists()) {
+            throw new ErrorPruebaRecuperacion('La verificación requiere una cuenta participante de ensayo aún pendiente y sin privilegios.');
+        }
+        $usuario->sendEmailVerificationNotification();
+        $resultado = 0;
+    } else {
+        $resultado = Artisan::call('queue:work', [
+            'connection' => 'mail',
+            '--queue' => 'mail',
+            '--stop-when-empty' => true,
+            '--max-jobs' => 2,
+            '--tries' => 3,
+            '--backoff' => 30,
+            '--timeout' => 30,
+        ]);
+    }
 
     if ($resultado !== 0 || $enviados !== 1) {
         throw new ErrorPruebaRecuperacion('No se confirmó un envío SMTP. Revisa el estado de la cola sin exponer el mensaje.');

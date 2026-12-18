@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Grupo;
 use App\Models\Inactivo;
 use App\Models\Inscripcion;
+use App\Models\ListaEspera;
 use App\Models\Participante;
 use App\Models\ParticipanteRequisito;
 use App\Models\Rol;
@@ -35,7 +36,19 @@ final class InscripcionService
     /** Autorregistro: la pertenencia mínima solo se confirma junto con la inscripción. */
     public function inscribirGratuita(User $actor, int $cursoId, int $grupoId): Inscripcion
     {
-        return DB::transaction(function () use ($actor, $cursoId, $grupoId): Inscripcion {
+        return $this->inscribirDesdeCatalogo($actor, $cursoId, $grupoId, true);
+    }
+
+    public function reservarPagoSimulado(User $actor, int $cursoId, int $grupoId): Inscripcion
+    {
+        abort_unless(config('operacion.pagos_simulados') === true, 404);
+
+        return $this->inscribirDesdeCatalogo($actor, $cursoId, $grupoId, false);
+    }
+
+    private function inscribirDesdeCatalogo(User $actor, int $cursoId, int $grupoId, bool $gratuita): Inscripcion
+    {
+        return DB::transaction(function () use ($actor, $cursoId, $grupoId, $gratuita): Inscripcion {
             $usuario = User::query()->lockForUpdate()->find($actor->getKey());
             if (! $actor->exists || ! $usuario || $usuario->estado_cuenta !== 'activa'
                 || (int) $actor->version_acceso !== (int) $usuario->version_acceso) {
@@ -47,7 +60,7 @@ final class InscripcionService
                 ->whereKey($curso->institucion_id)->where('estado', 'activa')->sharedLock()->firstOrFail();
             $grupo = $this->acceso->grupo($curso->institucion_id, $grupoId, true);
             abort_unless((int) $grupo->edicion->curso_id === $cursoId, 404);
-            $this->exigirGratuidad($grupo);
+            $this->exigirOfertaDelCatalogo($grupo, $gratuita);
 
             // No se crea un rol global desde una petición pública.
             $rol = Rol::query()->where('clave', 'participante')->sharedLock()->first();
@@ -60,7 +73,7 @@ final class InscripcionService
                 $asignacion->forceFill(['user_id' => $usuario->id, 'rol_id' => $rol->id,
                     'institucion_id' => $curso->institucion_id, 'asignado_por' => $usuario->id])->save();
                 $this->auditoria->registrar($usuario, $curso->institucion_id, 'usuario_rol.autovincular_participante', $asignacion,
-                    ['origen' => 'inscripcion_gratuita', 'rol' => 'participante', 'grupo_id' => $grupoId]);
+                    ['origen' => $gratuita ? 'inscripcion_gratuita' : 'reserva_pago_simulado', 'rol' => 'participante', 'grupo_id' => $grupoId]);
             }
 
             // Conserva los bloqueos, requisitos, cupo, unicidad y bitácora del contrato original.
@@ -82,6 +95,11 @@ final class InscripcionService
     /** Orientación de lectura; la decisión definitiva siempre se repite bajo bloqueo. */
     public function estadoGratuita(Grupo $grupo, ?User $usuario): array
     {
+        return $this->estadoCatalogo($grupo, $usuario, true);
+    }
+
+    public function estadoCatalogo(Grupo $grupo, ?User $usuario, bool $gratuita): array
+    {
         if ($usuario && $usuario->estado_cuenta !== 'activa') {
             return ['permitida' => false, 'mensaje' => 'Se necesita una cuenta activa para inscribirse.'];
         }
@@ -90,7 +108,7 @@ final class InscripcionService
             if ($participante && ($inscripcion = $grupo->inscripciones()->where('participante_id', $participante->id)->first(['estado']))) {
                 return ['permitida' => false, 'mensaje' => 'Ya tienes una inscripción en este grupo. Estado: '.$inscripcion->estado.'. Consulta Mis cursos.'];
             }
-            $this->exigirGratuidad($grupo);
+            $this->exigirOfertaDelCatalogo($grupo, $gratuita);
             $this->exigirApertura($grupo);
             $this->exigirCupo($grupo, bloquear: false);
             $obligatorios = $grupo->edicion->curso->requisitos()->wherePivot('obligatorio', true)->exists();
@@ -107,11 +125,16 @@ final class InscripcionService
             if ($usuario) {
                 $this->asignacionParticipanteDisponible($usuario, $grupo->edicion->curso->institucion_id, $rol->id, false);
             }
+            if (! $gratuita) {
+                $this->reglas->minutosDeReserva();
+
+                return ['permitida' => true, 'mensaje' => 'Reserva de 24 horas sujeta a cupo. El pago es simulado y requiere revisión administrativa.'];
+            }
             $this->reglas->estado('inscripcion.confirmada');
 
             return ['permitida' => true, 'mensaje' => 'Inscripción gratuita disponible. El cupo se volverá a comprobar al confirmar.'];
         } catch (ValidationException $error) {
-            return ['permitida' => false, 'mensaje' => collect($error->errors())->flatten()->first()];
+            return ['permitida' => false, 'mensaje' => collect($error->errors())->flatten()->first(), 'sin_cupo' => isset($error->errors()['cupo'])];
         } catch (DecisionOperacionPendiente) {
             return ['permitida' => false, 'mensaje' => 'La institución debe completar una política de inscripción antes de habilitar este grupo.'];
         }
@@ -136,10 +159,16 @@ final class InscripcionService
         return $asignacion;
     }
 
-    private function exigirGratuidad(Grupo $grupo): void
+    private function exigirOfertaDelCatalogo(Grupo $grupo, bool $gratuita): void
     {
-        if (Importes::centavos($grupo->edicion->precio, 'precio') !== 0) {
-            throw ValidationException::withMessages(['precio' => 'Esta edición es de pago. Su inscripción todavía no está habilitada.']);
+        $precio = Importes::centavos($grupo->edicion->precio, 'precio');
+        if ($gratuita && $precio !== 0) {
+            throw ValidationException::withMessages(['precio' => config('operacion.pagos_simulados') === true
+                ? 'Esta edición requiere una reserva de pago simulado.'
+                : 'Esta edición es de pago. Su inscripción todavía no está habilitada.']);
+        }
+        if (! $gratuita && ($precio <= 0 || config('operacion.pagos_simulados') !== true)) {
+            throw ValidationException::withMessages(['precio' => 'Esta edición no admite una reserva de pago simulado.']);
         }
         if ($grupo->cupo_maximo === null || $grupo->cupo_maximo < 1) {
             throw ValidationException::withMessages(['cupo' => 'El grupo necesita un cupo positivo definido antes de admitir inscripciones.']);
@@ -148,6 +177,31 @@ final class InscripcionService
             || ! in_array($grupo->edicion->modalidad, array_keys(CatalogoCursosService::MODALIDADES), true)) {
             throw ValidationException::withMessages(['curso' => 'El curso no tiene una oferta pública válida.']);
         }
+    }
+
+    public function comprobarGrupoParaEspera(Grupo $grupo): void
+    {
+        $this->exigirOfertaDelCatalogo($grupo, $grupo->edicion->precio == 0);
+        $this->exigirApertura($grupo);
+    }
+
+    public function comprobarAspiranteEnEspera(User $actor, Grupo $grupo): Participante
+    {
+        $usuario = User::query()->where('estado_cuenta', 'activa')->find($actor->id);
+        if (! $usuario || (int) $usuario->version_acceso !== (int) $actor->version_acceso) {
+            throw new AuthorizationException('Se requiere una cuenta activa y vigente.');
+        }
+        $participante = $this->perfilParticipante($usuario);
+        $institucion = $grupo->edicion->curso->institucion_id;
+        $rol = Rol::where('clave', 'participante')->first()
+            ?? throw new DecisionOperacionPendiente('El rol de participante todavía no está habilitado.');
+        $this->asignacionParticipanteDisponible($usuario, $institucion, $rol->id, false);
+        $this->exigirRequisitos($grupo, $participante, $institucion, false);
+        if ($grupo->inscripciones()->where('participante_id', $participante->id)->lockForUpdate()->exists()) {
+            throw ValidationException::withMessages(['espera' => 'Ya tienes historial de inscripción en este grupo.']);
+        }
+
+        return $participante;
     }
 
     public function inscribir(User $actor, int $institucionId, int $participanteId, int $grupoId): Inscripcion
@@ -165,6 +219,12 @@ final class InscripcionService
                     throw ValidationException::withMessages(['inscripcion' => 'Ya existe una inscripción de este participante al grupo, incluso si fue cancelada.']);
                 }
                 $this->exigirCupo($grupo);
+                if (config('operacion.lista_espera') === true
+                    && $grupo->listaEspera()->where('estado', ListaEspera::ESPERANDO)->lockForUpdate()->exists()
+                    && ! $grupo->listaEspera()->where('participante_id', $participanteId)
+                        ->where('estado', ListaEspera::ACEPTADA)->lockForUpdate()->exists()) {
+                    throw ValidationException::withMessages(['cupo' => 'El siguiente lugar corresponde a la lista de espera.']);
+                }
                 $precio = Importes::centavos($grupo->edicion->precio, 'precio');
                 if (! preg_match('/\A[A-Z]{3}\z/', $grupo->edicion->moneda)) {
                     throw ValidationException::withMessages(['moneda' => 'La edición no tiene una clave de moneda válida de tres letras.']);
@@ -257,6 +317,9 @@ final class InscripcionService
                 'estado_anterior' => $anterior,
                 'estado_nuevo' => $cancelada,
             ]);
+            if (config('operacion.lista_espera') === true) {
+                app(ListaEsperaService::class)->procesar($inscripcion->grupo);
+            }
 
             return $inscripcion;
         }, 3);
@@ -341,7 +404,7 @@ final class InscripcionService
             if (! $validacion || $validacion->estado !== $this->reglas->estado('requisito.validado')
                 || $validacion->revisado_por === null || $validacion->fecha_validacion === null
                 || $validacion->fecha_validacion->gt(now()) || ($requisito->requiere_documento && ! $validacion->ruta_evidencia)) {
-                throw ValidationException::withMessages(['requisitos' => 'Tienes requisitos obligatorios pendientes de validación institucional. Su revisión todavía no está disponible en esta interfaz.']);
+                throw ValidationException::withMessages(['requisitos' => 'Tienes requisitos obligatorios pendientes de validación institucional. Consulta los requisitos en la ficha del curso.']);
             }
         }
     }
@@ -355,18 +418,24 @@ final class InscripcionService
             throw ValidationException::withMessages(['cupo' => 'El grupo no tiene un cupo definido.']);
         }
 
+        if ($this->ocupacionConOfertas($grupo, $excluirInscripcion, $bloquear) >= $grupo->cupo_maximo) {
+            throw ValidationException::withMessages(['cupo' => 'El grupo ya no tiene lugares disponibles.']);
+        }
+    }
+
+    public function ocupacionConOfertas(Grupo $grupo, ?int $excluirInscripcion = null, bool $bloquear = true): int
+    {
         $pendiente = $this->reglas->estado('inscripcion.pendiente_pago');
         $cancelada = $this->reglas->estado('inscripcion.cancelada');
         // Lectura bloqueante actual: un COUNT normal puede ver una instantánea vieja
         // bajo REPEATABLE READ, aunque se haya esperado por el bloqueo del grupo.
-        $ocupaciones = $grupo->inscripciones()->where('estado', '!=', $cancelada)
+        $ocupaciones = $grupo->inscripciones()->ocupanCupo($pendiente, $cancelada, now())
             ->when($excluirInscripcion !== null, fn ($query) => $query->whereKeyNot($excluirInscripcion))
-            ->where(fn ($query) => $query->where('estado', '!=', $pendiente)
-                ->orWhereNull('reserva_vence_at')->orWhere('reserva_vence_at', '>', now()))
             ->when($bloquear, fn ($q) => $q->lockForUpdate())->get(['inscripciones.id']);
 
-        if ($ocupaciones->count() >= $grupo->cupo_maximo) {
-            throw ValidationException::withMessages(['cupo' => 'El grupo ya no tiene lugares disponibles.']);
-        }
+        $ofertas = $grupo->listaEspera()->ofertasVigentes(now())
+            ->when($bloquear, fn ($q) => $q->lockForUpdate())->get(['id']);
+
+        return $ocupaciones->count() + $ofertas->count();
     }
 }

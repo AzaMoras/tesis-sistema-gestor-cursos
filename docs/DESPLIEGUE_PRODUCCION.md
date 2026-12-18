@@ -1,5 +1,7 @@
 # Despliegue de Aula Verde en producción
 
+Para el procedimiento de la candidata, incluyendo el servicio `scheduler`, consulta la [guía de Hostinger](RELEASE_HOSTINGER.md).
+
 ## Alcance e integración
 
 Esta guía parte de una versión revisada que reúne 07B, 08A y 08B. La rama de 08B conserva la base PostgreSQL que ya tenía el repositorio hasta integrar 08A. Antes de preparar datos o arrancar servicios, comprueba que el Compose integrado contiene MariaDB y que los archivos privados terminan en `-mariadb.env`.
@@ -122,7 +124,7 @@ configuración privada junto con el remitente de un dominio autenticado.
 
 El plan gratuito incluye 300 envíos diarios compartidos. Al agotarlos, Brevo
 puede retener correo transaccional para reintento, por lo que podría entregarse
-después de la caducidad de un enlace de recuperación. Antes de activar el
+después de la caducidad de un código de recuperación. Antes de activar el
 flujo, habrá que validar el presupuesto diario además de los límites por hora.
 [Límites del plan gratuito](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan)
 
@@ -192,18 +194,17 @@ sus invitaciones y reenvía desde el panel cuando corresponda.
 Aplica y verifica la migración de cuotas y disparadores antes de habilitar
 `PASSWORD_RECOVERY_ENABLED=true` en la aplicación y el worker. La cuenta que
 ejecuta las migraciones necesita permiso `TRIGGER` en el esquema. Confirma
-`APP_URL` como el origen HTTPS público y desactiva la reescritura de enlaces
-de recuperación por seguimiento en el proveedor. En Brevo desactiva el
-seguimiento de clics y aperturas para estos correos transaccionales. Comprueba
-en un buzón autorizado que el enlace recibido apunta directamente al dominio de
-Aula Verde, conserva el fragmento y carece de una redirección de seguimiento.
-[Documentación de Brevo sobre redirecciones de seguimiento](https://help.brevo.com/hc/en-us/articles/209421325-Why-is-the-URL-of-my-links-different-from-what-I-have-chosen)
+`APP_URL` como el origen HTTPS público. En Brevo desactiva el seguimiento de
+clics y aperturas para estos correos transaccionales. Comprueba en un buzón
+autorizado que los mensajes de verificación y recuperación conservan el código
+manual y llegan sin enlaces ni imágenes remotas.
+[Procedimiento de ensayo](CORREO_PUBLICO_BREVO.md)
 
 La anonimización de Brevo conserva la medición de aperturas y clics. Confirma
 que el seguimiento esté desactivado para los mensajes transaccionales de
 recuperación. Si la cuenta solo ofrece anonimización, consulta a soporte y deja
 la recuperación con Brevo sin activar para usuarios reales hasta comprobar el
-mensaje recibido, con el fragmento intacto y sin reescrituras ni píxeles.
+mensaje recibido y comprobar que el código funciona en el formulario.
 [Seguimiento anónimo](https://help.brevo.com/hc/en-us/articles/11643306229906-Can-I-anonymize-the-tracking-of-opens-and-clicks-for-my-emails)
 
 En las reglas de retención de correo transaccional, selecciona **Never store

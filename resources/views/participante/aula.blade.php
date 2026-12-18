@@ -2,6 +2,7 @@
 @section('titulo', 'Aula virtual')
 @section('clase_cuerpo', 'sitio-publico pagina-aula')
 @push('estilos')
+    <link rel="stylesheet" href="{{ asset('css/academico.css') }}">
     <link rel="stylesheet" href="{{ asset('css/aula.css') }}">
 @endpush
 @section('contenido')
@@ -13,6 +14,25 @@
             <div><p class="eyebrow">TU ESPACIO DE APRENDIZAJE · 100 % VIRTUAL</p><h1>{{ $cursoAula?->titulo ?? 'Aula no disponible' }}</h1><p>{{ $cursoAula?->institucion?->nombre ?? 'Institución no disponible' }}</p></div>
         </header>
         <p class="aula-aviso" @if (! $permitido) role="alert" @endif>{{ $mensaje }}</p>
+        @if ($inscripcion->acceso_inicia_at !== null)
+            <p><a class="btn btn-outline" href="{{ route('aula.actividades', $inscripcion->id) }}">Actividades y resultados</a></p>
+        @endif
+        @if ($permitido && $sesiones !== null)
+            <section class="aula-modulo" id="sesiones-virtuales" aria-labelledby="titulo-sesiones-virtuales">
+                <h2 id="titulo-sesiones-virtuales">Sesiones virtuales</h2>
+                <p>Hora de Ciudad de México.</p>
+                <ul class="aula-materiales">
+                    @forelse ($sesiones as $sesion)
+                        <li><x-sesion-virtual :sesion="$sesion" /></li>
+                    @empty
+                        <li>No hay sesiones virtuales para tu grupo.</li>
+                    @endforelse
+                </ul>
+                {{ $sesiones->links() }}
+            </section>
+        @elseif ($permitido && $inscripcion->grupo?->edicion?->modalidad === 'acompanada')
+            <p>La consulta de sesiones requiere una inscripción con vigencia configurada.</p>
+        @endif
         @if ($permitido && $modulos->isNotEmpty())
             <div class="aula-estructura">
                 <aside class="aula-indice" aria-labelledby="indice-titulo">

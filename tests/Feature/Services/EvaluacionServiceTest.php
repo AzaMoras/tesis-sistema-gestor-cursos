@@ -59,12 +59,12 @@ class EvaluacionServiceTest extends ServiceTestCase
     public function test_instructor_with_permission_is_limited_to_assigned_groups(): void
     {
         $instructorUser = $this->userWithRole('instructor');
-        $instructor = $this->record(Instructor::class, ['user_id' => $instructorUser->id, 'especialidad' => 'Programación']);
+        $instructor = $this->record(Instructor::class, ['user_id' => $instructorUser->id, 'especialidad' => 'Programación', 'estado_validacion' => 'validado']);
         $this->grant($instructorUser, 'evaluaciones.calificar', role: 'instructor');
         $submission = $this->submission();
         $service = $this->app->make(EvaluacionService::class);
         $this->rejects(fn () => $service->registrar($instructorUser, $this->institucion->id, $submission->id, '80'), AuthorizationException::class);
-        $this->record(GrupoInstructor::class, ['grupo_id' => $this->grupo->id, 'instructor_id' => $instructor->id]);
+        $this->record(GrupoInstructor::class, ['grupo_id' => $this->grupo->id, 'instructor_id' => $instructor->id, 'fecha_asignacion' => now()]);
         self::assertSame('80.00', $service->registrar($instructorUser, $this->institucion->id, $submission->id, '80')->calificacion);
     }
 

@@ -59,9 +59,10 @@ final class RecuperacionContrasenaTest extends ServiceTestCase
         $this->trabajar();
         $mensaje = $this->bandeja()->messages()->sole()->getOriginalMessage();
         $this->assertSame($usuario->email, $mensaje->getTo()[0]->getAddress());
-        preg_match('~http://aula\.example\.test/restablecer-contrasena#(\S+)~', $mensaje->getTextBody(), $coincidencias);
-        $this->assertNotEmpty($coincidencias);
-        $codigo = rawurldecode($coincidencias[1]);
+        $this->assertNull($mensaje->getHtmlBody());
+        $this->assertDoesNotMatchRegularExpression('~https?://~i', $mensaje->getTextBody());
+        $this->assertSame(1, preg_match('~^([A-Za-z0-9+/]{100,}={0,2})\r?$~m', $mensaje->getTextBody(), $coincidencias));
+        $codigo = $coincidencias[1];
         $token = json_decode(Crypt::decryptString($codigo), true)['token'];
         $this->assertTrue(Hash::check($token, DB::table('password_reset_tokens')->sole()->token));
 
@@ -172,8 +173,8 @@ final class RecuperacionContrasenaTest extends ServiceTestCase
         $this->trabajar();
         $this->trabajar();
         $mensaje = $this->bandeja()->messages()->sole()->getOriginalMessage();
-        preg_match('~#(\S+)~', $mensaje->getTextBody(), $coincidencias);
-        $codigo = rawurldecode($coincidencias[1]);
+        $this->assertSame(1, preg_match('~^([A-Za-z0-9+/]{100,}={0,2})\r?$~m', $mensaje->getTextBody(), $coincidencias));
+        $codigo = $coincidencias[1];
         $this->assertTrue(app(RecuperacionContrasena::class)->restablecer($this->admin->email, $codigo, 'UnaClaveNueva!84'));
         $this->post('/olvide-mi-contrasena', ['email' => $this->admin->email]);
         $this->trabajar();

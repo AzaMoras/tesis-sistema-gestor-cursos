@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AdministracionGlobalController;
 use App\Http\Controllers\PanelGlobalController;
+use App\Http\Controllers\ReportesInstitucionalesController;
+use App\Http\Controllers\ExportacionReportesController;
 use App\Http\Middleware\ReautenticacionGlobalReciente;
 use App\Services\AdministracionUsuariosService;
 use Illuminate\Support\Facades\Route;
@@ -11,6 +13,9 @@ Route::prefix('administracion-global')->name('superadministracion.')
     ->controller(AdministracionGlobalController::class)->group(function (): void {
         $roles = ['administrador', ...AdministracionUsuariosService::ROLES_GESTIONABLES];
         Route::get('/', [PanelGlobalController::class, 'inicio'])->name('inicio');
+        Route::get('reportes', ReportesInstitucionalesController::class)->name('reportes');
+        Route::get('reportes/inscripciones.csv', [ExportacionReportesController::class, 'inscripciones'])->name('reportes.csv');
+        Route::get('reportes/ocupacion.json', [ExportacionReportesController::class, 'ocupacion'])->name('reportes.ocupacion');
         Route::get('cuentas', [PanelGlobalController::class, 'cuentas'])->name('cuentas.index');
         Route::get('cuentas/nueva', [PanelGlobalController::class, 'formularioCuenta'])->name('cuentas.nueva');
         Route::get('cuentas/{usuario}', [PanelGlobalController::class, 'detalleCuenta'])->whereNumber('usuario')->name('cuentas.detalle');

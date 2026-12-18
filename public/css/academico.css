@@ -1,0 +1,57 @@
+#instructores-grupo .gestion-registro > :is(strong, span) {
+    display: block;
+}
+.academico, .sesion-virtual {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+.academico :is(.gestion-lista, fieldset, .auth-form), .sesion-virtual {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .85rem;
+    min-inline-size: 0;
+}
+.academico fieldset {
+    padding: clamp(.65rem, 3vw, 1.4rem);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+.academico legend { padding: .5rem; font-weight: 800; }
+.academico :is(form, h2, h3, .gestion-registro > *, .gestion-registro > div > *) {
+    margin-block: .85rem;
+}
+.academico :is(input, select, textarea, .btn), .sesion-virtual .btn {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    white-space: normal;
+}
+.academico .auth-form .retirar-enlace {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    min-height: 44px;
+    cursor: pointer;
+}
+.academico .auth-form .retirar-enlace input[type=checkbox] {
+    flex: none;
+    width: 1.3rem;
+    height: 1.3rem;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+}
+.sesion-virtual > * { margin: 0; justify-self: start; }
+.sesion-virtual .estado-sesion {
+    padding: .3rem .85rem;
+    border: 1px solid currentColor;
+    border-radius: 2rem;
+    background: var(--surface-soft);
+    font-weight: 800;
+}
+.horario-sesion { display: flex; flex-wrap: wrap; gap: .6rem 2rem; }
+.horario-sesion time { display: block; font-weight: 700; }
+@media (max-width: 32rem) {
+    .horario-sesion { flex-direction: column; }
+    .academico input[type=datetime-local] { width: 100%; padding-inline: .35rem; }
+    .academico .gestion-filtros > div { min-width: 0; }
+}

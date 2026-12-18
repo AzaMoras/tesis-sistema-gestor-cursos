@@ -1,8 +1,4 @@
-Para elegir una nueva contraseña en Aula Verde, abre este enlace:
-
-{!! $url !!}
-
-El enlace vence en {{ $minutos }} minutos. Si tu navegador no completa el código automáticamente, copia esta línea en el formulario:
+En Aula Verde, abre «Olvidé mi contraseña» y selecciona «Ya tengo un código». Pega el siguiente código en el formulario. Vence en {{ $minutos }} minutos.
 
 {!! $codigo !!}
 

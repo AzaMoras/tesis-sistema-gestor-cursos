@@ -98,8 +98,7 @@ final class RecuperacionContrasena
             return;
         }
 
-        $origen = CorreoDeCuenta::origenPublico();
-        if ($origen === null) {
+        if (CorreoDeCuenta::origenPublico() === null) {
             throw new \RuntimeException('El origen público de recuperación no es válido.');
         }
 
@@ -117,9 +116,7 @@ final class RecuperacionContrasena
             return;
         }
 
-        $url = $origen.route('password.reset', absolute: false).'#'.rawurlencode($codigo);
         Mail::mailer('recuperacion')->send(['text' => 'email.recuperacion'], [
-            'url' => $url,
             'codigo' => $codigo,
             'minutos' => config('auth.passwords.users.expire'),
         ], fn (Message $mensaje) => $mensaje->to($correo)->subject('Restablece tu contraseña en Aula Verde'));
