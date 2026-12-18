@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Soporte\MantenimientoRecuperacion;
+use App\Services\ListaEsperaService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -24,3 +25,12 @@ Artisan::command('recuperacion:limpiar', function (MantenimientoRecuperacion $ma
 })->purpose('Limpiar los registros vencidos de recuperación');
 
 Schedule::command('recuperacion:limpiar')->everyFifteenMinutes();
+
+Artisan::command('lista-espera:procesar', function (ListaEsperaService $servicio): void {
+    $servicio->procesarPendientes();
+    $this->info('Se revisaron los vencimientos y los cupos disponibles.');
+})->purpose('Vencer ofertas y reasignar cupos según la posición en lista de espera');
+
+Schedule::useCache('database');
+Schedule::command('lista-espera:procesar')->everyMinute()->withoutOverlapping()
+    ->when(fn () => config('operacion.lista_espera') || config('operacion.pagos_simulados'));

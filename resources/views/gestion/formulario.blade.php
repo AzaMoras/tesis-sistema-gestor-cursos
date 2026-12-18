@@ -84,6 +84,17 @@
                     <option value="acompanada" @selected(old('modalidad', $datos['modalidad'] ?? '') === 'acompanada')>Acompañado por instructor, virtual</option>
                 </select></div>
                 <div><label for="moneda">Moneda</label><select id="moneda" name="moneda"><option value="MXN">MXN</option></select></div>
+                <div><label for="tipo_vigencia">Vigencia académica</label><select id="tipo_vigencia" name="tipo_vigencia">
+                    <option value="">Pendiente de configurar</option>
+                    <option value="sin_vencimiento" @selected(old('tipo_vigencia', $datos['tipo_vigencia'] ?? '') === 'sin_vencimiento')>Sin vencimiento</option>
+                    <option value="con_vencimiento" @selected(old('tipo_vigencia', $datos['tipo_vigencia'] ?? '') === 'con_vencimiento')>Limitada desde la activación</option>
+                </select></div>
+                @foreach (['duracion_acceso_dias' => 'Días de acceso', 'prorroga_gratuita_dias' => 'Días de prórroga gratuita', 'calificacion_minima' => 'Calificación mínima (%)', 'asistencia_minima' => 'Asistencia mínima (%)'] as $campo => $etiqueta)
+                    <div><label for="{{ $campo }}">{{ $etiqueta }}</label>
+                        <input type="number" id="{{ $campo }}" name="{{ $campo }}" value="{{ old($campo, $datos[$campo] ?? '') }}"
+                            @if (str_ends_with($campo, '_dias')) min="1" max="65535" step="1" @else min="0" max="100" step="0.01" @endif>
+                    </div>
+                @endforeach
             @endif
             @if ($editable)<button type="submit" class="btn btn-primary">Guardar {{ $registro ? 'cambios' : ($tipo === 'categorias' ? 'categoría' : 'borrador') }}</button>@endif
         </fieldset>
@@ -92,5 +103,11 @@
     @isset($inscripcionesGrupo)
         @include('gestion.inscripciones-grupo')
     @endisset
+    @if ($soloLectura && $tipo === 'grupos')
+        <p><a class="btn btn-outline" href="{{ route('academico.actividades', [$institucion->id, $registro->id]) }}">Actividades del grupo</a></p>
+    @endif
+    @if ($instructoresGrupo !== null || $historialInstructores !== null)
+        @include('gestion.instructores-grupo')
+    @endif
     <p class="gestion-volver"><a class="btn btn-outline" href="{{ route('gestion.'.$tipo.'.index', $institucion->id) }}">Volver al listado</a></p>
 @endsection

@@ -46,7 +46,8 @@ class CatalogoCursosController extends Controller
             $edicion->setRelation('curso', $registro);
             foreach ($edicion->grupos as $grupo) {
                 $grupo->setRelation('edicion', $edicion);
-                $opciones[$grupo->id] = $inscripciones->estadoGratuita($grupo, $request->user());
+                $pago = config('operacion.pagos_simulados') === true && $edicion->precio > 0;
+                $opciones[$grupo->id] = $inscripciones->estadoCatalogo($grupo, $request->user(), ! $pago) + ['pago' => $pago];
             }
         }
 

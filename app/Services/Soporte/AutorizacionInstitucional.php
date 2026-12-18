@@ -6,10 +6,13 @@ use App\Models\Curso;
 use App\Models\Edicion;
 use App\Models\Grupo;
 use App\Models\Inscripcion;
+use App\Models\Instructor;
 use App\Models\Institucion;
 use App\Models\Participante;
 use App\Models\User;
+use App\Models\UsuarioRol;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -41,6 +44,35 @@ final class AutorizacionInstitucional
     public function institucion(int $institucionId): Institucion
     {
         return Institucion::query()->where('estado', 'activa')->findOrFail($institucionId);
+    }
+
+    public function usuarioBloqueado(User $actor, int $institucionId): User
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('Los bloqueos requieren una transacción.');
+        }
+        $usuario = User::query()->where('estado_cuenta', 'activa')->sharedLock()->find($actor->getKey());
+        if (! $usuario) {
+            throw new AuthorizationException('La cuenta no está activa.');
+        }
+        Institucion::query()->where('estado', 'activa')->sharedLock()->findOrFail($institucionId);
+
+        return $usuario;
+    }
+
+    public function rolesBloqueados(User $usuario, int $institucionId): Collection
+    {
+        $asignaciones = UsuarioRol::query()->where('usuario_rol.user_id', $usuario->id)
+            ->where('usuario_rol.institucion_id', $institucionId)->join('roles', 'roles.id', '=', 'usuario_rol.rol_id');
+        UsuarioRol::filtrarVigentes($asignaciones, lecturaActual: true);
+
+        return $asignaciones->sharedLock()->pluck('roles.clave', 'roles.id');
+    }
+
+    public function permisosBloqueados(Collection $roles): Collection
+    {
+        return DB::table('rol_permiso')->join('permisos', 'permisos.id', '=', 'rol_permiso.permiso_id')
+            ->whereIn('rol_permiso.rol_id', $roles->keys())->sharedLock()->pluck('permisos.clave');
     }
 
     public function exigirRol(User $actor, int $institucionId, string $rol): void
@@ -119,8 +151,11 @@ final class AutorizacionInstitucional
     {
         $roles = $actor->rolesEnInstitucion($institucionId)->pluck('roles.clave');
         if ($roles->contains('instructor') && $roles->intersect(['administrador', 'coordinador'])->isEmpty()
-            && ! $grupo->instructores()->where('instructores.user_id', $actor->getKey())->exists()) {
-            throw new AuthorizationException('El instructor no está asignado a este grupo.');
+            && ! $grupo->instructores()->where('instructores.user_id', $actor->getKey())
+                ->wherePivot('fecha_asignacion', '<=', now()->utc())
+                ->where('instructores.estado_validacion', Instructor::ESTADO_VALIDADO)
+                ->whereHas('usuario', fn ($consulta) => $consulta->where('estado_cuenta', 'activa'))->exists()) {
+            throw new AuthorizationException('Se requiere un perfil de instructor validado con asignación vigente a este grupo.');
         }
     }
 }

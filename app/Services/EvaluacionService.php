@@ -8,6 +8,7 @@ use App\Models\Evaluacion;
 use App\Models\Grupo;
 use App\Models\Inscripcion;
 use App\Models\User;
+use App\Notifications\AvisoAcademico;
 use App\Services\Soporte\AuditoriaService;
 use App\Services\Soporte\AutorizacionInstitucional;
 use App\Services\Soporte\Importes;
@@ -41,8 +42,10 @@ final class EvaluacionService
 
             if ($inscripcion->estado !== $this->reglas->estado('inscripcion.confirmada') || $inscripcion->fecha_inscripcion === null
                 || $inscripcion->fecha_inscripcion->gt(now()) || $entrega->fecha_entrega->lt($inscripcion->fecha_inscripcion)
-                || $entrega->estado !== $this->reglas->estado('entrega.enviada') || $entrega->fecha_entrega->gt(now())
-                || $entrega->numero_intento < 1 || $entrega->numero_intento > $actividad->intentos_maximos) {
+                || $entrega->estado !== ($actividad->estado === 'publicada' ? 'enviada' : $this->reglas->estado('entrega.enviada'))
+                || $entrega->fecha_entrega->gt(now())
+                || $entrega->numero_intento < 1
+                || ($actividad->tipo !== 'final' && $entrega->numero_intento > $actividad->intentos_maximos)) {
                 throw ValidationException::withMessages(['entrega' => 'La inscripción, el estado o el intento de la entrega no permiten evaluarla.']);
             }
             $maximo = Importes::centavos($actividad->puntaje_maximo, 'puntaje_maximo');
@@ -71,6 +74,9 @@ final class EvaluacionService
             $evaluacion->fecha_evaluacion = now();
             $evaluacion->save();
             $this->auditoria->registrar($actor, $institucionId, 'evaluaciones.registrar', $evaluacion, ['calificacion' => $decimal]);
+            if (isset($actividad->configuracion_json['formato'])) {
+                AvisoAcademico::avisar($inscripcion, 'Se publicó una calificación y puedes consultar el resultado de tu entrega.');
+            }
 
             return $evaluacion;
         }, 3);
@@ -157,7 +163,7 @@ final class EvaluacionService
         if ((int) $actividad->curso_id !== (int) $grupo->edicion->curso_id
             || ($actividad->grupo_id !== null && (int) $actividad->grupo_id !== (int) $grupo->getKey())
             || ($actividad->modulo_id !== null && ! $actividad->modulo()->where('curso_id', $actividad->curso_id)->exists())
-            || $actividad->estado !== $this->reglas->estado('actividad.evaluable')) {
+            || ($actividad->estado !== 'publicada' && $actividad->estado !== $this->reglas->estado('actividad.evaluable'))) {
             throw ValidationException::withMessages(['actividad' => 'La actividad o su módulo no corresponden al curso, grupo o estado evaluable.']);
         }
     }

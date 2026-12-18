@@ -36,6 +36,9 @@
                 <div class="gestion-acciones" role="group" aria-label="Acciones de {{ $nombreRegistro }}">
                     @if ($tipo === 'cursos')
                         <a class="btn btn-outline" href="{{ route('gestion.contenido.curso', [$institucion->id, $registro->id]) }}"><x-icon name="layers" :size="18" />Contenido del curso</a>
+                        @if (config('operacion.requisitos_documentales'))
+                            <a class="btn btn-outline" href="{{ route('gestion.requisitos.curso', [$institucion, $registro]) }}">Requisitos</a>
+                        @endif
                     @endif
                     <a class="btn btn-outline" href="{{ route('gestion.'.$tipo.'.show', [$institucion->id, $registro->id]) }}" aria-label="Ver detalles de {{ $nombreRegistro }}"><x-icon name="eye" :size="18" />Ver detalles</a>
                     @if ($puedeGestionarInscripciones)

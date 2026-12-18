@@ -3,7 +3,16 @@
         <a href="{{ route('gestion.panel', $institucion) }}" @if (request()->routeIs('gestion.panel')) aria-current="page" @endif>
             <x-icon name="grid" />{{ $menuPanel['usuarios'] ? 'Panel principal' : 'Panel académico' }}
         </a>
-        @if ($menuPanel['usuarios'])
+    @if (auth()->user()->permisosEnInstitucion($institucion->id)->where('permisos.clave', 'reportes.consultar')->exists())
+        <a href="{{ route('gestion.reportes', $institucion) }}">Reportes</a>
+    @endif
+    @if (config('operacion.pagos_simulados') && auth()->user()->permisosEnInstitucion($institucion->id)->where('permisos.clave', 'pagos.verificar')->exists())
+        <a href="{{ route('gestion.pagos-simulados', $institucion) }}">Pagos simulados</a>
+    @endif
+    @if (config('operacion.requisitos_documentales') && auth()->user()->permisosEnInstitucion($institucion->id)->where('permisos.clave', 'requisitos.revisar')->exists())
+        <a href="{{ route('gestion.requisitos.evidencias', $institucion) }}">Evidencias de requisitos</a>
+    @endif
+    @if ($menuPanel['usuarios'])
             <p>Administración</p>
             <a href="{{ route('gestion.usuarios.index', $institucion) }}" @if (request()->routeIs('gestion.usuarios.*') && ! request()->routeIs('gestion.usuarios.create')) aria-current="page" @endif>
                 <x-icon name="users" />Usuarios y accesos

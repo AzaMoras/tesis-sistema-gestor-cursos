@@ -38,14 +38,16 @@ class UsuarioRol extends Pivot
         });
     }
 
-    public static function filtrarVigentes(Builder $query): void
+    public static function filtrarVigentes(Builder $query, bool $lecturaActual = false): void
     {
         $query->whereNotIn('usuario_rol.rol_id', Rol::query()->select('roles.id')
             ->whereIn('roles.clave', Rol::EXCLUIDOS_DEL_AMBITO_INSTITUCIONAL));
         $query->whereNotExists(Inactivo::query()->vigentes(Inactivo::ACCESO_INSTITUCIONAL)->selectRaw('1')
+            ->when($lecturaActual, fn (Builder $bajas) => $bajas->sharedLock())
             ->whereColumn('inactivos.institucion_id', 'usuario_rol.institucion_id')
             ->whereColumn('inactivos.registro_id', 'usuario_rol.user_id')->toBase());
         $query->whereNotExists(Inactivo::query()->vigentes(Inactivo::ASIGNACION_DE_ROL)->selectRaw('1')
+            ->when($lecturaActual, fn (Builder $bajas) => $bajas->sharedLock())
             ->whereColumn('inactivos.institucion_id', 'usuario_rol.institucion_id')
             ->whereColumn('inactivos.registro_id', 'usuario_rol.id')->toBase());
     }

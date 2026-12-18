@@ -11,8 +11,9 @@ class AulaVirtualController extends Controller
     {
         $acceso = $aula->consultar($request->user(), $inscripcion);
         $modulos = $acceso['permitido'] ? $aula->modulos($acceso['inscripcion']) : collect();
+        $sesiones = $aula->sesiones($acceso);
 
-        return response()->view('participante.aula', $acceso + compact('modulos'), $acceso['permitido'] ? 200 : 403)
+        return response()->view('participante.aula', $acceso + compact('modulos', 'sesiones'), $acceso['permitido'] ? 200 : 403)
             ->header('Cache-Control', 'private, no-store');
     }
 }

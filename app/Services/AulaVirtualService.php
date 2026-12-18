@@ -8,6 +8,7 @@ use App\Services\Soporte\AutorizacionInstitucional;
 use App\Services\Soporte\ReglasOperacion;
 use App\Services\Soporte\UrlMaterial;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -55,9 +56,14 @@ final class AulaVirtualService
                 return $this->resultado($inscripcion, false, collect($error->errors())->flatten()->first());
             }
 
+            $sesionesPermitidas = $edicion->modalidad === 'acompanada'
+                && $this->vigencia->eraElegible($inscripcion, $curso->institucion_id, now()->utc());
+
             return $this->resultado($inscripcion, true, $inscripcion->acceso_vence_at
                 ? 'Acceso vigente hasta '.$inscripcion->acceso_vence_at->format('d/m/Y H:i').' UTC.'
-                : 'Acceso sin vencimiento según la activación registrada por la institución.');
+                : ($edicion->modalidad === 'acompanada' && ! $sesionesPermitidas
+                    ? 'Puedes consultar los materiales. No hay una vigencia confirmada para las sesiones.'
+                    : 'Acceso sin vencimiento según la activación registrada por la institución.'), $sesionesPermitidas);
         }
 
         // Consulta provisional de recursos, no activación ni política académica indefinida.
@@ -81,8 +87,20 @@ final class AulaVirtualService
                 ->filter(fn ($material) => isset(ContenidoCursoService::TIPOS[$material->tipo]) && UrlMaterial::segura($material->url_externa))->values()));
     }
 
-    private function resultado(Inscripcion $inscripcion, bool $permitido, string $mensaje): array
+    public function sesiones(array $acceso): ?LengthAwarePaginator
     {
-        return compact('inscripcion', 'permitido', 'mensaje');
+        $inscripcion = $acceso['inscripcion'];
+        if (! $acceso['sesionesPermitidas'] || $inscripcion->grupo?->edicion?->modalidad !== 'acompanada') {
+            return null;
+        }
+
+        return $inscripcion->grupo->sesiones()->enAgenda()->orderByDesc('inicio_at')->orderByDesc('id')
+            ->paginate(10, ['id', 'titulo', 'inicio_at', 'fin_at', 'estado', 'enlace_virtual'], 'pagina_sesiones')
+            ->fragment('sesiones-virtuales');
+    }
+
+    private function resultado(Inscripcion $inscripcion, bool $permitido, string $mensaje, bool $sesionesPermitidas = false): array
+    {
+        return compact('inscripcion', 'permitido', 'mensaje', 'sesionesPermitidas');
     }
 }

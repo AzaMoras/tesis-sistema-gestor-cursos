@@ -69,7 +69,7 @@ class HabilitarGestionUsuariosTest extends ServiceTestCase
         $this->artisan(self::COMANDO, $this->opciones())->expectsConfirmation(self::RESPALDO, 'no')->assertFailed();
         $this->artisan(self::COMANDO, $this->opciones())->expectsConfirmation(self::RESPALDO, 'yes')
             ->expectsConfirmation(self::CONFIRMACION, 'no')->assertFailed();
-        $this->assertDatabaseCount('permisos', 0);
+        $this->assertDatabaseMissing('permisos', ['clave' => AdministracionUsuariosService::PERMISO]);
         $this->assertDatabaseCount('bitacora', 0);
     }
 
@@ -85,7 +85,7 @@ class HabilitarGestionUsuariosTest extends ServiceTestCase
         $this->record(Inactivo::class, ['entidad' => Inactivo::ACCESO_INSTITUCIONAL, 'institucion_id' => $this->institucion->id,
             'registro_id' => $this->admin->id, 'desactivado_por' => $this->participante->user_id, 'motivo' => 'Prueba']);
         $this->artisan(self::COMANDO, $this->opciones())->assertFailed();
-        $this->assertDatabaseCount('permisos', 0);
+        $this->assertDatabaseMissing('permisos', ['clave' => AdministracionUsuariosService::PERMISO]);
         $this->assertDatabaseCount('bitacora', 0);
     }
 
@@ -95,7 +95,7 @@ class HabilitarGestionUsuariosTest extends ServiceTestCase
         $this->grant($coordinador, AdministracionUsuariosService::PERMISO, role: 'coordinador');
         $this->artisan(self::COMANDO, $this->opciones())->expectsConfirmation(self::RESPALDO, 'yes')
             ->expectsConfirmation(self::CONFIRMACION, 'yes')->expectsOutputToContain('El permiso figura en otro rol.')->assertFailed();
-        self::assertSame(['coordinador'], Permiso::sole()->roles()->pluck('roles.clave')->all());
+        self::assertSame(['coordinador'], Permiso::where('clave', AdministracionUsuariosService::PERMISO)->sole()->roles()->pluck('roles.clave')->all());
         $this->assertDatabaseCount('bitacora', 0);
     }
 
@@ -104,7 +104,7 @@ class HabilitarGestionUsuariosTest extends ServiceTestCase
         Bitacora::creating(fn () => throw new RuntimeException('Fallo simulado'));
         $this->artisan(self::COMANDO, $this->opciones())->expectsConfirmation(self::RESPALDO, 'yes')
             ->expectsConfirmation(self::CONFIRMACION, 'yes')->assertFailed();
-        $this->assertDatabaseCount('permisos', 0);
+        $this->assertDatabaseMissing('permisos', ['clave' => AdministracionUsuariosService::PERMISO]);
         $this->assertDatabaseCount('rol_permiso', 0);
         $this->assertDatabaseCount('bitacora', 0);
     }

@@ -25,8 +25,11 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(ReglasOperacion::class, fn () => new ReglasOperacion(
-            estados: config('operacion.estados'),
+            estados: config('operacion.estados')
+                + (config('operacion.pagos_simulados') === true ? config('operacion.estados_pago_simulado') : [])
+                + (config('operacion.requisitos_documentales') === true ? config('operacion.estados_requisitos_documentales') : []),
             apertura: config('operacion.apertura'),
+            minutosReserva: config('operacion.pagos_simulados') === true ? config('operacion.minutos_reserva_pago') : null,
             cupoNuloIlimitado: config('operacion.cupo_nulo_ilimitado'),
         ));
     }

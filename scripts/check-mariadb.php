@@ -14,7 +14,7 @@ require dirname(__DIR__).'/vendor/autoload.php';
 
 final class MariaDbCheckFailed extends RuntimeException {}
 
-function checkMariaDb(array $arguments): int
+function checkMariaDb(array $arguments, ?Closure $issue24 = null): int
 {
     $isolated = $arguments !== [];
     $database = 'aula_verde';
@@ -76,6 +76,16 @@ function checkMariaDb(array $arguments): int
             throw new MariaDbCheckFailed('Las pruebas requieren una base aislada nueva y vacía.');
         }
 
+        $fixture = [];
+        if ($issue24) {
+            $before = array_filter(glob(database_path('migrations/*.php')),
+                static fn (string $path): bool => basename($path) < '2026_12_06_000001_add_periodos_to_grupo_instructor.php');
+            if ($console->call('migrate', ['--path' => array_values($before), '--realpath' => true, '--no-interaction' => true], new BufferedOutput()) !== 0) {
+                throw new MariaDbCheckFailed('Falló la preparación del esquema anterior.');
+            }
+            $fixture = $issue24($db);
+        }
+
         foreach (['migrate', 'migrate:status', 'db:seed'] as $command) {
             if ($console->call($command, ['--no-interaction' => true], new BufferedOutput()) !== 0) {
                 throw new MariaDbCheckFailed("Falló el comando {$command} en MariaDB aislada.");
@@ -91,6 +101,9 @@ function checkMariaDb(array $arguments): int
 
         assertSeedAndConstraints($db);
         echo "Seeder y restricciones de unicidad y clave foránea verificados en MariaDB aislada.\n";
+        if ($issue24) {
+            $issue24($db, $fixture);
+        }
     }
 
     echo 'Migraciones registradas: '.$db->table('migrations')->count()."\n";
@@ -147,12 +160,14 @@ function assertSeedAndConstraints(Connection $db): void
     }
 }
 
-try {
-    exit(checkMariaDb(array_slice($argv, 1)));
-} catch (MariaDbCheckFailed $exception) {
-    fwrite(STDERR, $exception->getMessage()."\n");
-    exit(1);
-} catch (Throwable) {
-    fwrite(STDERR, "Falló la comprobación de MariaDB. Revisa los registros locales protegidos.\n");
-    exit(1);
+if (realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    try {
+        exit(checkMariaDb(array_slice($argv, 1)));
+    } catch (MariaDbCheckFailed $exception) {
+        fwrite(STDERR, $exception->getMessage()."\n");
+        exit(1);
+    } catch (Throwable) {
+        fwrite(STDERR, "Falló la comprobación de MariaDB. Revisa los registros locales protegidos.\n");
+        exit(1);
+    }
 }

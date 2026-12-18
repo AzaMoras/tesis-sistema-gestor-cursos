@@ -6,6 +6,7 @@ use App\Models\Curso;
 use App\Models\Grupo;
 use App\Models\Inscripcion;
 use App\Models\Institucion;
+use App\Models\Permiso;
 use App\Models\Requisito;
 use App\Models\Rol;
 use App\Models\Sesion;
@@ -147,6 +148,7 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
 
     public function test_confirmacion_valida_es_real_y_mis_cursos_muestra_relaciones(): void
     {
+        $permisos = Permiso::query()->orderBy('clave')->pluck('clave')->all();
         $this->inscribir()->assertRedirect('/mis-cursos');
         $mensaje = 'Tu inscripción gratuita fue confirmada correctamente.';
         $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee($this->institucion->nombre)
@@ -162,7 +164,8 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->get('/mi-cuenta')->assertOk()->assertSee('href="'.route('mis-cursos').'"', false)->assertDontSee('Panel de gestión');
         $this->get('/gestion/'.$this->institucion->id.'/cursos')->assertForbidden();
         self::assertSame(['participante', Rol::SUPERADMINISTRADOR], Rol::orderBy('clave')->pluck('clave')->all());
-        $this->assertDatabaseCount('permisos', 0);
+        self::assertSame($permisos, Permiso::query()->orderBy('clave')->pluck('clave')->all());
+        $this->assertDatabaseCount('rol_permiso', 0);
     }
 
     public function test_clic_repetido_rechaza_duplicado_sin_duplicar_asignacion_o_bitacora(): void

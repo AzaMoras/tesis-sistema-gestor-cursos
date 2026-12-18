@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -56,6 +58,13 @@ class Inscripcion extends Model
     public function constancia(): HasOne
     {
         return $this->hasOne(Constancia::class, 'inscripcion_id');
+    }
+
+    public function scopeOcupanCupo(Builder $query, string $pendiente, string $cancelada, DateTimeInterface $ahora): Builder
+    {
+        return $query->where('estado', '!=', $cancelada)
+            ->where(fn (Builder $q) => $q->where('estado', '!=', $pendiente)
+                ->orWhereNull('reserva_vence_at')->orWhere('reserva_vence_at', '>', $ahora));
     }
 
 }

@@ -33,9 +33,21 @@
                     @if ($inscripcion->fecha_cancelacion)
                         <p class="text-muted">Cancelada el {{ $inscripcion->fecha_cancelacion->format('d/m/Y H:i') }} ({{ config('app.timezone') }}).</p>
                     @endif
+                    @if ($inscripcion->estado === 'confirmada' && $inscripcion->acceso_inicia_at === null && $registro->edicion->tipo_vigencia)
+                        <form method="POST" action="{{ route('gestion.inscripciones.activar-acceso', [$institucion->id, $registro->id, $inscripcion->id]) }}">
+                            @csrf
+                            <button class="btn btn-outline" type="submit">Activar acceso académico</button>
+                        </form>
+                    @endif
                     @if (in_array($inscripcion->id, $cancelables, true))
                         <a class="btn btn-outline" href="{{ route('gestion.grupos.inscripciones.cancelar', [$institucion->id, $registro->id, $inscripcion->id]) }}"
                             aria-label="Cancelar inscripción de {{ $nombre }}">Cancelar inscripción</a>
+                    @endif
+                    @if ($inscripcion->estado === 'confirmada' && $registro->edicion->calificacion_minima !== null && $puedeEmitirConstancia)
+                        <form method="POST" action="{{ route('gestion.inscripciones.constancia', [$institucion->id, $registro->id, $inscripcion->id]) }}">
+                            @csrf
+                            <button class="btn btn-outline" type="submit">Emitir constancia interna</button>
+                        </form>
                     @endif
                 </li>
             @endforeach
