@@ -20,8 +20,9 @@
                     <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" maxlength="255" required @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
                     @error('email')<p class="auth-field-error" id="email-error" role="alert">{{ $message }}</p>@enderror
                 </div>
-                <button class="btn btn-primary" type="submit">Solicitar enlace</button>
+                <button class="btn btn-primary" type="submit">Solicitar código</button>
             </form>
+            <p class="auth-secondary"><a href="{{ route('password.reset') }}">Ya tengo un código</a></p>
             <p class="auth-secondary"><a href="{{ route('login') }}">Volver a iniciar sesión</a></p>
         </div>
     </section>

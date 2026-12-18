@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\VerificacionCorreo;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,17 @@ class VerificacionCorreoController extends Controller
         return redirect()->route('cuenta')->with('status', 'Tu correo electrónico ha sido verificado.');
     }
 
+    public function confirmar(Request $request, VerificacionCorreo $verificacion): RedirectResponse
+    {
+        abort_unless(VerificacionCorreo::usaCodigo(), 404);
+        $formulario = $request->isJson() ? $request->json()->all() : $request->request->all();
+        $datos = validator(['codigo' => $formulario['codigo'] ?? null], ['codigo' => ['required', 'string', 'max:1024']])->validate();
+        abort_unless($verificacion->confirmar($request->user(), $datos['codigo']), 403,
+            'El código venció, ya se utilizó o no corresponde a esta cuenta.');
+
+        return redirect()->route('cuenta')->with('status', 'Tu correo electrónico ha sido verificado.');
+    }
+
     public function send(Request $request): RedirectResponse
     {
         if ($request->user()->hasVerifiedEmail()) {
@@ -32,7 +44,9 @@ class VerificacionCorreoController extends Controller
 
         try {
             $request->user()->sendEmailVerificationNotification();
-            $mensaje = 'Enviamos un nuevo enlace de verificación a tu correo.';
+            $mensaje = VerificacionCorreo::usaCodigo()
+                ? 'Enviamos un nuevo código de verificación a tu correo.'
+                : 'Enviamos un nuevo enlace de verificación a tu correo.';
         } catch (TransportExceptionInterface) {
             $mensaje = 'No pudimos enviar el correo. Intenta reenviarlo más tarde.';
         }

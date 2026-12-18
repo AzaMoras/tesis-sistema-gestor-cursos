@@ -14,9 +14,15 @@ final class CorreoDeCuenta
             $ajuste = 'entregas_'.str_replace('-', '_', $ventana);
             $recuperaciones = 'entrega-'.$ventana;
             $invitaciones = 'invitaciones:entrega-'.$ventana;
-            $clave = $flujo === 'recuperacion' ? $recuperaciones : $invitaciones;
-            $adicionales[$clave] = [config($flujo.'.'.$ajuste), $segundos];
-            $presupuestos[] = [config('correo_cuentas.'.$ajuste), $segundos, [$recuperaciones, $invitaciones]];
+            $verificaciones = 'verificacion:entrega-'.$ventana;
+            $clave = match ($flujo) {
+                'recuperacion' => $recuperaciones,
+                'invitaciones' => $invitaciones,
+                'verificacion' => $verificaciones,
+            };
+            $configuracion = $flujo === 'verificacion' ? 'auth.verification' : $flujo;
+            $adicionales[$clave] = [config($configuracion.'.'.$ajuste), $segundos];
+            $presupuestos[] = [config('correo_cuentas.'.$ajuste), $segundos, [$recuperaciones, $invitaciones, $verificaciones]];
         }
 
         return $this->cuotas->reservar($adicionales, $presupuestos);

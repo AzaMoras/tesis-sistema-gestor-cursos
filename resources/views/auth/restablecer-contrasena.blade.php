@@ -36,7 +36,7 @@
                 <div id="recuperacion-codigo">
                     <label for="codigo">Código del correo</label>
                     <input id="codigo" name="codigo" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="4096" required aria-describedby="{{ $errors->has('codigo') ? 'codigo-ayuda codigo-error' : 'codigo-ayuda' }}" @error('codigo') aria-invalid="true" @enderror>
-                    <p class="auth-field-help" id="codigo-ayuda">Si el enlace no completó el código, copia el que aparece en el correo de recuperación y pégalo aquí.</p>
+                    <p class="auth-field-help" id="codigo-ayuda">Copia el código del correo de recuperación y pégalo aquí.</p>
                     @error('codigo')<p class="auth-field-error" id="codigo-error">{{ $message }}</p>@enderror
                 </div>
                 <div>
@@ -52,7 +52,7 @@
                 </div>
                 <button class="btn btn-primary" type="submit">Guardar contraseña</button>
             </form>
-            <p class="auth-secondary"><a href="{{ route('password.request') }}">Solicitar un enlace nuevo</a></p>
+            <p class="auth-secondary"><a href="{{ route('password.request') }}">Solicitar un código nuevo</a></p>
         </div>
     </section>
 @endsection

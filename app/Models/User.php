@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\VerificacionCorreo;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -26,9 +27,17 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function sendEmailVerificationNotification(): void
     {
-        if (config('auth.verification.enabled')) {
-            parent::sendEmailVerificationNotification();
+        if (! config('auth.verification.enabled')) {
+            return;
         }
+
+        if (VerificacionCorreo::usaCodigo()) {
+            app(VerificacionCorreo::class)->enviar($this);
+
+            return;
+        }
+
+        parent::sendEmailVerificationNotification();
     }
 
     /**

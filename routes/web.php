@@ -127,6 +127,8 @@ Route::middleware(['auth:web', 'cuenta.activa'])->group(function (): void {
 
 Route::middleware(['auth:web', 'cuenta.activa', VerificacionCorreoHabilitada::class])->group(function (): void {
     Route::get('/email/verify', [VerificacionCorreoController::class, 'notice'])->name('verification.notice');
+    Route::post('/email/verify', [VerificacionCorreoController::class, 'confirmar'])
+        ->middleware('throttle:verificacion')->name('verification.confirmar');
     Route::get('/email/verify/{id}/{hash}', [VerificacionCorreoController::class, 'verify'])
         ->middleware(['signed', 'throttle:verificacion'])->name('verification.verify');
     Route::post('/email/verification-notification', [VerificacionCorreoController::class, 'send'])

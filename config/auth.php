@@ -8,6 +8,12 @@ return [
     'verification' => [
         'enabled' => env('EMAIL_VERIFICATION_ENABLED', false),
         'expire' => 60,
+        'private_delivery' => env('EMAIL_VERIFICATION_PRIVATE_DELIVERY', false),
+        'deliveries_per_account_hour' => 3,
+        'entregas_cinco_minutos' => (int) env('EMAIL_VERIFICATION_DELIVERIES_PER_FIVE_MINUTES', 10),
+        'entregas_hora' => (int) env('EMAIL_VERIFICATION_DELIVERIES_PER_HOUR', 100),
+        'entregas_seis_horas' => (int) env('EMAIL_VERIFICATION_DELIVERIES_PER_SIX_HOURS', 50),
+        'entregas_dia' => (int) env('EMAIL_VERIFICATION_DELIVERIES_PER_DAY', 200),
     ],
 
     /*

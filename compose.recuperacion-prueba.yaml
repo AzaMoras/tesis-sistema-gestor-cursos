@@ -1,13 +1,13 @@
 name: aula38-recuperacion-prueba
 
 x-app: &app
-  image: aula38-recuperacion-prueba-app:local
+  image: aula38-recuperacion-prueba-app:${AULA38_TEST_RELEASE:-local}
   user: "33:33"
   environment:
     APP_ENV: testing
     APP_DEBUG: "false"
     APP_KEY: ${AULA38_TEST_KEY:?Genera la clave desechable descrita en docs/DOCKER.md}
-    APP_URL: http://127.0.0.1:8388
+    APP_URL: http://127.0.0.1:${AULA38_TEST_HTTP_PORT:-8388}
     LOG_CHANNEL: "null"
     DB_CONNECTION: sqlite
     DB_DATABASE: /var/www/html/storage/app/private/aula38-prueba.sqlite
@@ -20,6 +20,8 @@ x-app: &app
     MAIL_REQUIRE_TLS: "false"
     MAIL_FROM_ADDRESS: aula-verde@example.test
     PASSWORD_RECOVERY_ENABLED: "true"
+    EMAIL_VERIFICATION_ENABLED: ${AULA38_PRUEBA_VERIFICACION:-false}
+    EMAIL_VERIFICATION_PRIVATE_DELIVERY: "true"
   volumes:
     - prueba:/var/www/html/storage
   cap_drop: [ALL]
@@ -33,11 +35,11 @@ services:
       target: runtime
     networks: [prueba]
   nginx:
-    image: aula38-recuperacion-prueba-nginx:local
+    image: aula38-recuperacion-prueba-nginx:${AULA38_TEST_RELEASE:-local}
     build:
       context: .
       target: nginx
-    ports: ["127.0.0.1:8388:8080"]
+    ports: ["127.0.0.1:${AULA38_TEST_HTTP_PORT:-8388}:8080"]
     networks: [prueba]
     depends_on: [app]
   mailpit:
@@ -47,7 +49,7 @@ services:
       MP_MAX_MESSAGES: "10"
       MP_MAX_AGE: 2h
       MP_DISABLE_VERSION_CHECK: "true"
-    ports: ["127.0.0.1:8389:8025"]
+    ports: ["127.0.0.1:${AULA38_TEST_MAILPIT_PORT:-8389}:8025"]
     networks: [prueba]
   worker:
     <<: *app
