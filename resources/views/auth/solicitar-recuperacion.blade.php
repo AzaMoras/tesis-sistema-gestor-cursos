@@ -8,7 +8,7 @@
 @endpush
 
 @section('contenido')
-    <section class="container auth-section" aria-labelledby="recuperacion-titulo">
+    <section class="container auth-section auth-credentials auth-recovery-request" aria-labelledby="recuperacion-titulo">
         <div class="auth-card">
             <div class="brand auth-brand"><x-marca-aula-verde /></div>
             <h1 id="recuperacion-titulo">Recuperar contraseña</h1>
@@ -18,11 +18,11 @@
                 <div>
                     <label for="email">Correo electrónico</label>
                     <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" maxlength="255" required @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
-                    @error('email')<p id="email-error" role="alert">{{ $message }}</p>@enderror
+                    @error('email')<p class="auth-field-error" id="email-error" role="alert">{{ $message }}</p>@enderror
                 </div>
                 <button class="btn btn-primary" type="submit">Solicitar enlace</button>
             </form>
-            <p><a href="{{ route('login') }}">Volver a iniciar sesión</a></p>
+            <p class="auth-secondary"><a href="{{ route('login') }}">Volver a iniciar sesión</a></p>
         </div>
     </section>
 @endsection
