@@ -20,7 +20,7 @@ class PrivacidadPublicaTest extends TestCase
         self::assertFalse(config('institucional.privacidad.habilitado'));
 
         $this->get('/aviso-de-privacidad')->assertNotFound()
-            ->assertDontSee('pendiente de revisión y aprobación institucional');
+            ->assertDontSee('Derechos ARCO y opciones para limitar el uso');
 
         foreach (['inicio', 'cursos.index', 'register', 'login'] as $pagina) {
             $this->get(route($pagina))->assertOk()
@@ -50,7 +50,8 @@ class PrivacidadPublicaTest extends TestCase
 
             if ($pagina === 'privacidad') {
                 $respuesta->assertViewIs('publico.privacidad')
-                    ->assertSee('El contenido del aviso de privacidad está pendiente de revisión y aprobación institucional.');
+                    ->assertSee('Derechos ARCO y opciones para limitar el uso')
+                    ->assertDontSee('pendiente de revisión y aprobación institucional');
                 self::assertSame(1, $xpath->query('//h1')->length);
                 self::assertSame(1, $xpath->query('//main')->length);
                 self::assertSame(1, $xpath->query('//main[@id="contenido-principal"]//h1[normalize-space(.)="Aviso de privacidad"]')->length);
@@ -121,7 +122,7 @@ class PrivacidadPublicaTest extends TestCase
     {
         $this->actingAs(User::factory()->create(['estado_cuenta' => 'activa']));
         $aviso = route('privacidad');
-        $borrador = 'pendiente de revisión y aprobación institucional';
+        $borrador = 'Derechos ARCO y opciones para limitar el uso';
 
         $this->get($aviso)->assertNotFound()->assertDontSee($borrador);
         $this->get(route('inicio'))->assertOk()->assertDontSee('href="'.$aviso.'"', false);
@@ -135,5 +136,98 @@ class PrivacidadPublicaTest extends TestCase
             ->assertDontSee('href="'.$aviso.'"', false)
             ->assertSee('href="'.route('inicio').'#contacto"', false)
             ->assertSee('href="'.route('cursos.index').'"', false);
+    }
+
+    public function test_aviso_publicado_contiene_los_elementos_del_articulo_15_con_datos_escapados(): void
+    {
+        config([
+            'institucional.privacidad.habilitado' => true,
+            'institucional.privacidad.actualizado' => '18 de diciembre de 2026',
+            'institucional.responsable.nombre' => 'Responsable <b>ficticio</b>',
+            'institucional.responsable.domicilio' => 'Calle Ficticia 1, Texcoco',
+            'institucional.contacto.canal_privacidad' => 'privacidad@ejemplo.test',
+        ]);
+
+        $this->get(route('privacidad'))->assertOk()
+            ->assertSee('Responsable &lt;b&gt;ficticio&lt;/b&gt;', false)
+            ->assertDontSee('Responsable <b>ficticio</b>', false)
+            ->assertSee('Calle Ficticia 1, Texcoco')
+            ->assertSee('privacidad@ejemplo.test')
+            ->assertSee('Última actualización: 18 de diciembre de 2026.')
+            ->assertSeeInOrder([
+                'Responsable del tratamiento',
+                'Datos personales que se tratan',
+                'Finalidades del tratamiento',
+                'Derechos ARCO y opciones para limitar el uso',
+                'Cambios al aviso de privacidad',
+            ])
+            ->assertSee('no solicita datos personales sensibles')
+            ->assertSee('Secretaría Anticorrupción y Buen Gobierno');
+    }
+
+    public function test_configuracion_solo_habilita_el_aviso_con_solicitud_expresa_y_datos_obligatorios(): void
+    {
+        $completo = [
+            'INSTITUCIONAL_PRIVACIDAD_HABILITADO' => 'true',
+            'INSTITUCIONAL_RESPONSABLE_NOMBRE' => 'Responsable ficticio',
+            'INSTITUCIONAL_RESPONSABLE_DOMICILIO' => 'Calle Ficticia 1',
+            'INSTITUCIONAL_CANAL_PRIVACIDAD' => 'privacidad@ejemplo.test',
+            'INSTITUCIONAL_CONTACTO_HORARIO' => '  Lunes a viernes de 9:00 a 17:00  ',
+        ];
+
+        self::assertTrue($this->configuracionCon($completo)['privacidad']['habilitado']);
+        self::assertSame('Lunes a viernes de 9:00 a 17:00', $this->configuracionCon($completo)['contacto']['horario']);
+
+        foreach (['INSTITUCIONAL_RESPONSABLE_NOMBRE', 'INSTITUCIONAL_RESPONSABLE_DOMICILIO', 'INSTITUCIONAL_CANAL_PRIVACIDAD'] as $faltante) {
+            self::assertFalse($this->configuracionCon([$faltante => '   '] + $completo)['privacidad']['habilitado'], $faltante);
+        }
+
+        foreach (['false', '1', 'si', ''] as $bandera) {
+            self::assertFalse($this->configuracionCon(['INSTITUCIONAL_PRIVACIDAD_HABILITADO' => $bandera] + $completo)['privacidad']['habilitado'], $bandera);
+        }
+
+        self::assertSame([null, null, null, null, null], array_values($this->configuracionCon([])['contacto']));
+    }
+
+    /** @param array<string, string> $variables */
+    private function configuracionCon(array $variables): array
+    {
+        $claves = [
+            'INSTITUCIONAL_PRIVACIDAD_HABILITADO', 'INSTITUCIONAL_PRIVACIDAD_ACTUALIZADO',
+            'INSTITUCIONAL_RESPONSABLE_NOMBRE', 'INSTITUCIONAL_RESPONSABLE_DOMICILIO',
+            'INSTITUCIONAL_CONTACTO_CORREO', 'INSTITUCIONAL_CONTACTO_TELEFONO', 'INSTITUCIONAL_CONTACTO_HORARIO',
+            'INSTITUCIONAL_CONTACTO_ZONA_HORARIA', 'INSTITUCIONAL_CANAL_PRIVACIDAD',
+        ];
+        $previos = [];
+
+        foreach ($claves as $clave) {
+            $previos[$clave] = [$_ENV[$clave] ?? null, $_SERVER[$clave] ?? null, getenv($clave)];
+            $valor = $variables[$clave] ?? null;
+            if ($valor === null) {
+                unset($_ENV[$clave], $_SERVER[$clave]);
+                putenv($clave);
+            } else {
+                $_ENV[$clave] = $_SERVER[$clave] = $valor;
+                putenv($clave.'='.$valor);
+            }
+        }
+
+        try {
+            return require config_path('institucional.php');
+        } finally {
+            foreach ($previos as $clave => [$env, $server, $getenv]) {
+                if ($env === null) {
+                    unset($_ENV[$clave]);
+                } else {
+                    $_ENV[$clave] = $env;
+                }
+                if ($server === null) {
+                    unset($_SERVER[$clave]);
+                } else {
+                    $_SERVER[$clave] = $server;
+                }
+                putenv($getenv === false ? $clave : $clave.'='.$getenv);
+            }
+        }
     }
 }
