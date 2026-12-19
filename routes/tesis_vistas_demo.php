@@ -2,6 +2,10 @@
 
 use Illuminate\Support\Facades\Route;
 
+if (config('operacion.vistas_demo_tesis') !== true) {
+    return;
+}
+
 // Prototipos Blade: las rutas públicas no requieren cuenta ni asignaciones.
 Route::prefix('_demo-tesis')->group(function (): void {
     Route::view('/', 'tesis.inicio');
