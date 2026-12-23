@@ -59,6 +59,7 @@
 .panel-encabezado .eyebrow { color: var(--palm-leaf-text); margin-bottom: 8px; }
 .panel-subcabecera { margin-bottom: 14px; }
 .panel-subcabecera h2 { margin: 0; }
+.panel-subcabecera + [role="status"]:not(:empty) { margin-bottom: 14px; }
 .panel-admin h2 { font-size: clamp(1.1rem, 2vw, 1.35rem); font-weight: 800; }
 .panel-bloque > h2 { margin-bottom: 14px; }
 .panel-bloque { margin-top: 28px; }
@@ -155,7 +156,9 @@
     .panel-tabla tr + tr { margin-top: 9px; }
     .panel-tabla td { display: block; min-width: 0; border: 0; padding: 4px 0; }
     .panel-tabla .panel-celda-identidad { grid-column: 1 / -1; }
-    .panel-columna { display: block; color: var(--muted); font-size: .75rem; font-weight: 800; margin-bottom: 3px; }
+    .panel-columna, .panel-tabla td[data-label]::before { display: block; color: var(--muted); font-size: .75rem; font-weight: 800; margin-bottom: 3px; }
+    /* El texto alternativo vacío evita que se lea otra vez el encabezado de la columna. */
+    .panel-tabla td[data-label]::before { content: attr(data-label); content: attr(data-label) / ""; }
 }
 @media (max-width: 520px) {
     .panel-cabecera { padding-inline: 12px; gap: 8px; }
