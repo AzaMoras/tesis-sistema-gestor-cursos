@@ -1,79 +1,143 @@
 # Aula Verde
 
-Aula Verde es un sistema web para que distintas instituciones gestionen cursos e inscripciones de capacitación **100 % virtual**, tanto autogestionada como acompañada por un instructor. Las sedes del esquema representan infraestructura o datos administrativos.
+Aula Verde es un sistema web para que distintas instituciones publiquen cursos y gestionen inscripciones de capacitación **100 % virtual**. Los cursos pueden ser autogestionados o acompañados por un instructor. El portal público está en [aulaverde.tech](https://aulaverde.tech).
 
 ## Funcionalidades
 
-| Estado | Alcance en esta versión |
+| Área | Alcance |
 | --- | --- |
-| Operativo | Inicio y catálogo públicos con búsqueda, filtros y detalle de cursos publicados. La ficha informa la disponibilidad y las condiciones de acceso. |
-| Operativo | Autorregistro con nombre, correo único normalizado y contraseña segura. Crea una cuenta activa y un perfil Participante sin asignaciones de rol ni institución. La sesión se inicia de inmediato y el correo queda sin verificar. La verificación nativa está deshabilitada por defecto mediante `EMAIL_VERIFICATION_ENABLED`. Al habilitarla con un servicio de correo configurado, vuelve a exigirse en las rutas de participante que la aplican. |
-| Operativo | Gestión institucional de categorías, cursos, ediciones y grupos, incluida publicación de la oferta y restricciones de edición cuando hay inscripciones históricas. Gestión de módulos y materiales por enlace, con borradores, publicación y ocultamiento. |
-| Operativo | Inscripción gratuita en oferta elegible para el flujo público, con comprobación de cupo, duplicados y autorización. `/mis-cursos` muestra las inscripciones propias y el aula permite consultar módulos y enlaces publicados cuando se cumplen las condiciones de acceso. |
-| Parcial | El aula comprueba vigencia y propiedad. Existe lógica de activación y prórroga en servicios, con cobertura automatizada. Sigue pendiente el flujo web de prórroga. |
-| Parcial | Hay servicios y pruebas para solicitudes especiales, requisitos, reservas e inscripciones de pago, evaluación manual y diagnóstico de constancias. Las rutas actuales cubren solo parte del ciclo de inscripción y aprendizaje. |
-| Pendiente | Flujos web completos para revisión de solicitudes y evidencias, lista de espera con ofertas, cobro mediante pasarela, acompañamiento del instructor, actividades y entregas, exámenes por módulo y emisión de constancias. La recuperación por correo requiere un servicio de envío configurado. |
+| Catálogo público | Búsqueda, filtros y fichas de cursos publicados con fechas, modalidad, costo, requisitos y disponibilidad por grupo. |
+| Cuentas y correo | Autorregistro con nombre, correo único normalizado y contraseña. El alta crea una cuenta activa y un perfil Participante, con sesión inmediata. La vinculación institucional se valida al inscribirse. Las rutas académicas protegidas exigen confirmar el correo cuando la opción está habilitada. |
+| Oferta y contenido | Gestión de categorías, cursos, ediciones, grupos, asignaciones docentes, módulos y materiales por enlace. La edición aplica restricciones cuando existe historial de inscripciones. |
+| Inscripción y cupos | Inscripción gratuita y cancelación cuando las reglas lo permiten. La lista de espera ofrece los lugares liberados al siguiente participante elegible por orden de llegada y reserva cada oferta durante 24 horas. |
+| Pago simulado | Reserva de cupo por 24 horas en una edición con precio. El participante registra un pago ficticio propio y el personal con permiso institucional lo aprueba o rechaza. La aprobación confirma la inscripción. |
+| Requisitos documentales | Prerrequisitos configurables por curso. El participante carga evidencias en PDF, JPG o PNG de hasta 5 MB. El personal autorizado revisa los archivos privados y deja constancia de su decisión. Un requisito obligatorio debe quedar validado antes de la inscripción. |
+| Aula virtual | «Mis cursos», acceso a módulos publicados, vigencia por edición y prórroga según la política aplicable. Actividades, entregas, evaluación, retroalimentación, reforzamiento, progreso y emisión y descarga de constancias internas. |
+| Acompañamiento docente | Agenda del instructor, sesiones virtuales por enlace externo y registro de asistencia virtual cuando corresponde al grupo. |
+| Gestión y reportes | Paneles institucional y global, cuentas, roles, validación docente, invitaciones administrativas según configuración y bitácora. Los reportes ofrecen indicadores, exportación de inscripciones en CSV y consulta de ocupación en JSON. |
 
-Las páginas de error y las respuestas JSON de error tienen cobertura en las pruebas de la fase 07B. Las rutas `/_demo-tesis` contienen prototipos Blade y se revisan aparte al evaluar el alcance funcional.
+La verificación y la recuperación de contraseña entregan por correo de texto plano una cadena temporal cifrada con `Crypt::encryptString`. La persona pega el código en el formulario de Aula Verde, lo que evita depender de enlaces que el proveedor de correo pueda reescribir. El código de verificación dura 60 minutos y el de recuperación, 30. Guardar la nueva contraseña consume el token de recuperación y revoca las sesiones anteriores. Las invitaciones administrativas tienen su propio flujo de activación por enlace de un solo uso.
+
+### Configuración operativa al 22 de diciembre de 2026
+
+| Función | Opción | Docker local | Hostinger |
+| --- | --- | --- | --- |
+| Verificación de correo | `EMAIL_VERIFICATION_ENABLED` | Habilitada | Habilitada |
+| Pagos simulados | `PAGOS_SIMULADOS_ENABLED` | Habilitados | Habilitados |
+| Lista de espera | `LISTA_ESPERA_ENABLED` | Habilitada | Habilitada |
+| Requisitos documentales | `REQUISITOS_DOCUMENTALES_ENABLED` | Habilitados | Habilitados |
+
+La tabla describe las dos instalaciones operativas. Una instalación nueva parte con estas cuatro opciones desactivadas por defecto y las habilita en su configuración privada. Docker local entrega el correo a Mailpit. Hostinger usa Brevo para el correo transaccional. La recuperación y las invitaciones usan el trabajador de la cola `mail`.
 
 ## Roles y acceso
 
-| Rol | Acceso y permisos |
+| Rol | Alcance |
 | --- | --- |
-| Administrador | `usuarios.gestionar` habilita cuentas, roles, accesos e historial institucional. Se concede mediante el procedimiento controlado del Bloque 01. `cursos.gestionar` habilita oferta y contenido. Para gestionar inscripciones por grupo en la interfaz también requiere `inscripciones.gestionar`. |
-| Coordinador | `cursos.gestionar` habilita oferta y contenido. Para gestionar inscripciones por grupo en la interfaz también requiere `inscripciones.gestionar`. La administración de cuentas exige el rol Administrador. |
-| Instructor | Acompaña a grupos asignados. La evaluación manual exige permisos y comprobación del grupo en el servicio. La interfaz de trabajo del instructor está pendiente. |
-| Participante | Consulta catálogo, se inscribe en oferta gratuita elegible y abre sus propios cursos. El perfil nace en el registro público. La inscripción gratuita lo vincula a la institución si el rol global `participante` ya está preparado. |
-| Recepción (retirado) | Sin acceso operativo ni permisos efectivos. Conservado para consulta de asignaciones, bitácoras y registros relacionados. |
+| Superadministrador | Administra instituciones, cuentas y asignaciones institucionales de terceros. Consulta reportes y bitácora globales. Las escrituras sensibles requieren reautenticación. |
+| Administrador institucional | Gestiona cuentas, roles permitidos, validación docente e historial de su institución con `usuarios.gestionar`. La oferta y el contenido requieren `cursos.gestionar`. |
+| Coordinador | Gestiona oferta, contenido y grupos en su institución con los permisos correspondientes. Las operaciones sobre inscripciones requieren `inscripciones.gestionar` cuando aplica. |
+| Instructor | Consulta su agenda y acompaña a los grupos asignados. Gestiona sesiones, asistencia virtual y evaluación según sus permisos. |
+| Participante | Consulta la oferta y realiza los trámites de inscripción, pago simulado, lista de espera y evidencias cuando cumple las condiciones. Accede a sus propios cursos y actividades. |
+| Recepción | Rol retirado. Se conserva su historial administrativo. |
 
-La autorización se comprueba en el servidor según la acción, con controles de autenticación, cuenta activa, rol, permiso, institución y propiedad. El Bloque 03 de la Issue #42 excluye `recepcion` de las consultas de acceso efectivo, incluso en sesiones existentes y si se conservan antiguos vínculos con permisos. Las cuentas con otros roles mantienen sus accesos autorizados. Las cuentas con solo el vínculo histórico conservan el acceso a Mi cuenta mientras estén activas y se muestran en el directorio institucional como cuentas sin roles vigentes o suspendidas, según corresponda. El retiro no requiere migrar ni modificar datos y no reasigna roles.
+La autorización se comprueba en el servidor según la operación, el estado de cuenta, el rol, el permiso, la institución y la titularidad del registro. La revisión de pagos y evidencias requiere `pagos.verificar` y `requisitos.revisar`, respectivamente, en la institución correspondiente.
 
 ## Arquitectura y requisitos
 
-Laravel organiza el sistema en rutas, controladores, modelos Eloquent y vistas Blade. Los controladores coordinan la solicitud y los Form Requests validan entradas como registro e inicio de sesión. El middleware y los servicios comprueban el acceso institucional y la propiedad. `app/Services` concentra reglas de oferta, contenido, inscripción y aula, entre otras. Las mutaciones de negocio emplean transacciones y auditoría donde corresponde. Las migraciones versionan el esquema.
+- **MVC con capa de servicios.** Las [rutas](routes) llevan la solicitud a los [controladores](app/Http/Controllers). Los [Form Requests](app/Http/Requests) y las validaciones del servidor comprueban entradas. Los [servicios](app/Services) aplican las reglas de negocio y coordinan transacciones, bloqueos de cupo y auditoría donde corresponde.
+- **Persistencia y acceso.** Los [modelos Eloquent](app/Models) representan los datos y las [migraciones](database/migrations) versionan el esquema. El [middleware](app/Http/Middleware), las [Policies](app/Policies) y los servicios aplican la autorización.
+- **Interfaz.** [Blade](resources/views) comparte layouts y componentes para los distintos roles. La interfaz en español usa Manrope, iconos SVG y modo claro y oscuro. Vite compila CSS y JavaScript con Tailwind CSS 4.
+- **Entorno.** PHP 8.4, Composer 2 y Laravel 13.48.0. Docker utiliza PHP-FPM, Nginx, MariaDB 11.8.9 (LTS) y Node.js 22 para los recursos. Para compilar fuera de Docker, usa Node.js 22 y npm. PHPUnit 12.5.39 utiliza SQLite en memoria con `pdo_sqlite`.
 
-Blade comparte layouts y componentes. La interfaz usa español, Manrope, SVG y modo claro y oscuro. La paleta del proyecto usa `#BEEF9E`, `#A6C36F`, `#828C51`, `#335145` y `#1E352F`. Vite compila los recursos CSS y JavaScript con Tailwind CSS 4.
+## Instalación local
 
-- **PHP 8.4 y Composer 2** para desarrollo. `composer.lock` fija Laravel 13.36.0 y PHPUnit 12.5.39.
-- **MariaDB 11.8 LTS** en Docker, con imagen `mariadb:11.8.9-noble`, servida internamente a PHP mediante `pdo_mysql`. PHPUnit utiliza `pdo_sqlite` con SQLite en memoria.
-- **Node.js 22 (22.13 o posterior dentro de la serie) y npm** para compilar recursos fuera de Docker. La imagen compila los recursos con Node 22 en una etapa separada.
-- **Docker Compose** con soporte de `up --wait` y `config --no-env-resolution` si usas contenedores. Nginx y PHP 8.4-FPM vienen en las imágenes del proyecto.
+### Con Docker y MariaDB
 
-## Desarrollo local
+Requiere Docker Compose con `up --wait` y `config --no-env-resolution`, PHP 8.4 CLI y el puerto 8080 libre. Desde la raíz, en una instalación nueva:
 
-### Con Docker
+```powershell
+php scripts/docker-init.php
+docker compose --env-file .env.docker.example config --quiet
+docker compose up -d --build --wait
+```
 
-La guía cubre inicialización privada, validación de Compose, prueba aislada de MariaDB, migraciones y arranque en `http://127.0.0.1:8080`. Para producción sigue el procedimiento específico de HTTPS, respaldo y operación. [Guía de Docker](docs/DOCKER.md) · [Despliegue en producción](docs/DESPLIEGUE_PRODUCCION.md)
+En una instalación existente, conserva los archivos privados y empieza por la validación de Compose. Sigue la prueba aislada de compatibilidad de MariaDB de la guía antes de migrar. Si la base tiene datos, verifica el respaldo y su restauración. Aplica las migraciones al destino local previsto y comprueba su estado:
+
+```powershell
+docker compose exec -T app php artisan migrate --force
+docker compose exec -T app php artisan migrate:status
+```
+
+Abre [Aula Verde local](http://127.0.0.1:8080) y [Mailpit](http://127.0.0.1:8025). Con las tablas de cola ya migradas, inicia el trabajador para probar recuperación e invitaciones:
+
+```powershell
+docker compose --profile mail up -d --build --wait mail-worker
+```
+
+Guarda las claves y archivos privados fuera de Git. La guía también cubre respaldos, comprobación HTTP y aprovisionamiento de roles. [Guía de Docker](docs/DOCKER.md) · [Inicialización institucional](docs/INICIALIZACION_INSTITUCIONAL_LOCAL.md)
 
 ### Con PHP en el equipo
 
-Desde la raíz, instala las dependencias y compila los recursos:
+Instala las dependencias con `composer install` y compila los recursos con `npm ci` y `npm run build`. Para una instalación nueva, crea un `.env` privado a partir de [la plantilla](.env.example). Configura una base dedicada. Con SQLite crea `database/database.sqlite` si todavía no existe y habilita `pdo_sqlite`. Con MariaDB usa `DB_CONNECTION=mariadb` y `pdo_mysql`.
 
-```sh
-composer install
-npm ci
-npm run build
+Genera la clave con `php artisan key:generate` solo en una instalación nueva. Aplica `php artisan migrate`, inicia `php artisan serve` y abre [el servidor local de Laravel](http://127.0.0.1:8000). Para probar el correo, configura un transporte de pruebas y el trabajador de la cola correspondiente. [Inicialización institucional](docs/INICIALIZACION_INSTITUCIONAL_LOCAL.md) · [Correo local y cola](docs/DOCKER.md#smtp-local-y-cola-de-correo)
+
+## Cuentas de demostración
+
+`Database\Seeders\DemostracionSeeder` prepara instituciones, cursos y cuentas ficticias de administración, coordinación, instrucción y participación en una base aislada. Se ejecuta explícitamente y deja intactas las asignaciones globales. El acceso global sigue su procedimiento de aprovisionamiento propio. Las credenciales de la demostración se administran de forma privada. [Preparar y recorrer la demostración](docs/DEMO_SEEDER.md) · [Administración global](docs/SUPERADMINISTRACION_GLOBAL.md)
+
+Las cuentas ficticias recorren los flujos de la aplicación en la instalación de demostración. Los prototipos Blade viven en `/_demo-tesis`. Laravel los deshabilita por defecto en producción y Nginx responde `404` para ese prefijo.
+
+## Tareas programadas (scheduler)
+
+El programador de Laravel ejecuta `recuperacion:limpiar` cada 15 minutos y revisa ofertas vencidas y cupos de la lista de espera cada minuto si está habilitada la lista de espera o el pago simulado. El procesamiento de la lista usa un bloqueo en la base de datos para evitar solapamientos.
+
+En Docker local el programador se inicia manualmente en una terminal, con la aplicación y MariaDB en marcha:
+
+```powershell
+docker compose exec -T app php artisan schedule:list
+docker compose exec -T app php artisan schedule:work
 ```
 
-En una instalación nueva, prepara un `.env` privado a partir de [la plantilla](.env.example) y configura la conexión a una base local dedicada. La plantilla usa SQLite. Si eliges esa opción, crea `database/database.sqlite` si el archivo todavía no existe y comprueba que PHP tenga `pdo_sqlite`. Para trabajar con el mismo motor que Docker, prepara una base MariaDB vacía, selecciona `DB_CONNECTION=mariadb` y comprueba el destino y la disponibilidad de `pdo_mysql`. Genera la clave solo para la instalación nueva. Conserva la clave de cualquier instalación existente.
+`schedule:list` muestra el horario. `schedule:work` ejecuta las tareas que correspondan hasta detenerlo con Ctrl+C. Con PHP en el equipo, usa los mismos comandos Artisan desde la raíz.
 
-```sh
-php artisan key:generate
-php artisan migrate
-php artisan serve
+Hostinger utiliza actualmente `compose.rc.2.yaml`, que ejecuta el servicio `scheduler` en un contenedor dedicado y usa `mail-worker` para la cola de correo. El repositorio mantiene `compose.prod.yaml` como plantilla versionada de producción. [Plantilla de producción](compose.prod.yaml) · [Programación de Laravel](routes/console.php) · [Operación en Hostinger](docs/RELEASE_HOSTINGER.md)
+
+## Pruebas
+
+PHPUnit cubre autenticación y correo, autorización institucional y por titularidad, oferta, inscripciones y cancelaciones, lista de espera, pagos simulados, evidencias, recorrido académico, constancias y reportes. La suite fuerza `testing`, SQLite en memoria, URL de base vacía y correo en memoria.
+
+Desde la raíz del repositorio, construye la etapa `runtime` con las dependencias de desarrollo y los recursos compilados. La construcción descarga dependencias. Los dos comandos `docker run` usan contenedores temporales sin red, sin publicar puertos y sin montar los volúmenes principales de MariaDB ni de almacenamiento. La clave se genera solo para el ensayo y la base y los archivos de prueba se descartan al finalizar.
+
+```powershell
+docker build --target runtime --tag aula-verde-pruebas:local .
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo construir la imagen de pruebas.' }
+
+$aulaTestKey = docker run --rm --network none --entrypoint php aula-verde-pruebas:local artisan key:generate --show --no-ansi
+if ($LASTEXITCODE -ne 0 -or $aulaTestKey -notmatch '^base64:[A-Za-z0-9+/]{43}=$') {
+    throw 'No se pudo generar la clave temporal de pruebas.'
+}
+
+docker run --rm --network none -e "APP_KEY=$aulaTestKey" -e APP_ENV=testing -e DB_CONNECTION=sqlite `
+    -e 'DB_DATABASE=:memory:' -e 'DB_URL=' -e MAIL_MAILER=array aula-verde-pruebas:local `
+    php vendor/bin/phpunit --display-warnings --do-not-cache-result
 ```
 
-Abre `http://127.0.0.1:8000`. Las migraciones preparan el esquema. Si trabajas con MariaDB local, la guía siguiente documenta cómo preparar el acceso de gestión y el rol global requerido para probar la inscripción gratuita. También incluye la preparación de una oferta demostrativa en SQLite. Consulta la [inicialización institucional local](docs/INICIALIZACION_INSTITUCIONAL_LOCAL.md).
+La validación aislada del cierre de seguridad incorporado en `d73659d` registró `OK (619 tests, 5873 assertions)`. Ese resultado corresponde a PHPUnit con SQLite en memoria. La compatibilidad con MariaDB, la concurrencia y la entrega real de correo se comprueban con sus procedimientos específicos. [Cierre de seguridad](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/pull/63) · [Pruebas y aislamiento](tests/README.md) · [Compatibilidad MariaDB](docs/DOCKER.md#prueba-de-compatibilidad-de-mariadb)
 
-Guarda respaldos privados antes de migrar bases existentes y verifica su restauración. Mantén las claves, archivos privados de Docker y `.env` fuera de Git. Evita `migrate:fresh`, `migrate:reset`, `db:wipe` y `docker compose down -v` sobre datos que deban conservarse.
+## Limitaciones actuales
 
-## Pruebas y verificaciones
+- Los pagos son simulados. La integración con una pasarela de pagos reales y la conciliación financiera quedan fuera del alcance académico actual.
+- Las evidencias documentales se revisan manualmente. El diagnóstico configurable que acredita prerrequisitos y el reconocimiento automático de acreditaciones previas quedan pendientes.
+- Las sesiones en vivo usan enlaces externos. Las constancias tienen alcance interno.
+- La entrega de correo depende del transporte y, para los envíos encolados, de que esté activo el trabajador. La revisión del formato y del seguimiento en un mensaje recibido se realiza sobre el mensaje entregado.
 
-- **Cobertura versionada.** PHPUnit incluye pruebas de registro y sesión, catálogo, inscripción gratuita, gestión de oferta y contenido, aula, vigencia, autorización y respuestas de error. También incluye pruebas de servicios y de los comprobadores de Docker y producción.
-- **Ejecuciones históricas.** La bitácora de servicios y la guía de inicialización institucional registran resultados de sus respectivas etapas. [Pruebas de servicios](tests/README.md) · [Inicialización institucional](docs/INICIALIZACION_INSTITUCIONAL_LOCAL.md)
-- **Issue #16.** La validación estática de Compose local, producción y local con el archivo de pruebas devolvió código 0 en cada caso. PHPUnit quedó sin ejecutar por falta de dependencias instaladas. Docker Desktop permaneció cerrado.
-- **Validación operativa pendiente en esta revisión.** Construcción, arranque, migraciones y restauración en MariaDB, concurrencia real y verificación de HTTPS en el servidor. [Comandos y aislamiento](docs/DOCKER.md)
+## Documentación
 
-## Referencias del proyecto
+- [Contexto del proyecto](docs/CONTEXTO_PROYECTO.md) · [Decisiones de producto v2](docs/DECISIONES_PRODUCTO_V2.md) · [Reglas de negocio v2](docs/REGLAS_NEGOCIO_V2.md)
+- [Lista de espera](docs/LISTA_ESPERA.md) · [Pagos simulados](docs/PAGOS_SIMULADOS.md) · [Evidencias documentales](docs/EVIDENCIAS_REQUISITOS.md) · [Reportes y exportación](docs/REPORTES_EXPORTACION.md)
+- [Flujo de desarrollo](docs/FLUJO_DESARROLLO.md) · [Despliegue en producción](docs/DESPLIEGUE_PRODUCCION.md) · [Guía de Hostinger](docs/RELEASE_HOSTINGER.md) · [Correo transaccional](docs/CORREO_PUBLICO_BREVO.md)
 
-[Decisiones de producto v2](docs/DECISIONES_PRODUCTO_V2.md) · [Reglas de negocio v2](docs/REGLAS_NEGOCIO_V2.md) · [Flujo de desarrollo](docs/FLUJO_DESARROLLO.md) · [Auditoría histórica de la fase 00](docs/AUDITORIA_FASE_00.md)
+La referencia académica vigente es **Aula Verde – Memoria v5**, incluida en la entrega de tesis.
+
+La actualización de este README corresponde al criterio de documentar las funcionalidades, los requisitos y las limitaciones reales. [Issue #49](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/issues/49)
