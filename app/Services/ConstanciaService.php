@@ -97,7 +97,7 @@ final class ConstanciaService
         $edicion = $grupo->edicion;
         $actividades = $edicion->curso->modulos()->where('obligatorio', true)->orderBy('orden')
             ->with(['actividades' => fn ($consulta) => $consulta->where('estado', 'publicada')
-                ->where('curso_id', $edicion->curso_id)->where('grupo_id', $grupo->id)])
+                ->deCurso($edicion->curso_id)->where('grupo_id', $grupo->id)])
             ->get();
         $configurado = $actividades->contains(fn ($modulo) => $modulo->actividades->isNotEmpty());
         $resultados = $inscripcion->entregas()->where('estado', 'enviada')

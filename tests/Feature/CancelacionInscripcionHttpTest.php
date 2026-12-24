@@ -177,7 +177,7 @@ class CancelacionInscripcionHttpTest extends InscripcionPublicaTestCase
         $academica = $this->inscribir($this->usuario);
         $financiera = $this->inscribir($this->nuevoParticipante());
         $personal = $this->personalConPermisos($this->institucion, 'cursos.gestionar', 'inscripciones.gestionar');
-        $actividad = $this->record(Actividad::class, ['curso_id' => $this->curso->id, 'grupo_id' => $this->grupo->id,
+        $actividad = $this->record(Actividad::class, ['grupo_id' => $this->grupo->id,
             'titulo' => 'Actividad de prueba', 'tipo' => 'tarea', 'estado' => 'publicada'])->fresh();
         $entrega = $this->record(Entrega::class, ['inscripcion_id' => $academica->id, 'actividad_id' => $actividad->id,
             'numero_intento' => 1, 'fecha_entrega' => now(), 'estado' => 'enviada'])->fresh();

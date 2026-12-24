@@ -10,7 +10,7 @@
 - `cursos (N) ↔ requisitos (N)` mediante `curso_requisito`; `participantes (N) ↔ requisitos (N)` mediante `participante_requisito`.
 - `participantes (N) ↔ grupos (N)` mediante `inscripciones`; se garantiza una inscripción por par participante-grupo.
 - `lista_espera` conecta participante y grupo; registra posición/oferta simplificada.
-- `cursos (1) → modulos_curso (N) → materiales_curso (N)`; `actividades` referencia cursos y opcionalmente módulo y grupo.
+- `cursos (1) → modulos_curso (N) → materiales_curso (N)`; `actividades` obtiene el curso desde su módulo o desde la edición de su grupo. La referencia directa se usa para actividades sin módulo ni grupo.
 - `inscripciones (1) → entregas (N)` y `actividades (1) → entregas (N)`; `entregas (1) → evaluaciones (0..1)`.
 - `inscripciones (1) → asistencias (N)`; `sesiones (1) → asistencias (N)`.
 - `inscripciones (1) → constancias (0..1)`.
@@ -36,3 +36,15 @@ Está prohibido trasladar una categoría de curso a otra institución, también 
    La reversión reconstruye `cursos.institucion_id` a partir de la categoría de cada curso, incluidos los creados después de normalizar. Restaura la obligatoriedad de la columna, su FK y el índice `(institucion_id, estado)`. Si el lote incluye otras migraciones, Laravel puede mostrar `Migration not found` para las excluidas por `--path`. Confirma el resultado con el paso 4.
 4. Confirma en `migrate:status` que la migración de cursos figure como pendiente y que las demás conserven su estado. Comprueba con `SHOW CREATE TABLE cursos` que `institucion_id` existe como `NOT NULL`, con su FK hacia `instituciones` y el índice `(institucion_id, estado)`. Coteja los identificadores y la pertenencia de cada curso con su categoría. Si falta alguna comprobación, mantén la aplicación en mantenimiento. Si una interrupción en MariaDB dejó la columna nullable y la migración sigue aplicada, revisa el estado y vuelve a ejecutar la reversión del mismo lote.
 5. Restaura el código compatible con el esquema anterior antes de reanudar las escrituras.
+
+## Normalización de actividades · Issue #65, Bloque 2
+
+`actividades.curso_id` conserva su FK y solo se registra cuando `modulo_id` y `grupo_id` están vacíos. Con ambas referencias presentes, el módulo y la edición del grupo deben pertenecer al mismo curso. La migración comprueba las correspondencias, incluidas las bajas lógicas, antes de vaciar los valores redundantes. Los disparadores rechazan actividades sin pertenencia, referencias redundantes y cambios en módulos, grupos o ediciones que trasladarían actividades ya vinculadas. Los identificadores se conservan para entregas, evaluaciones y constancias.
+
+Para revertir, pon la aplicación en mantenimiento, detén los escritores y comprueba el respaldo. Consulta `php artisan migrate:status` para identificar el lote de la migración de actividades y verifica la compatibilidad de cualquier migración posterior. Desde la versión que contiene la migración, sustituye `NUMERO_DE_LOTE` por el valor verificado y ejecuta:
+
+```sh
+php artisan migrate:rollback --batch=NUMERO_DE_LOTE --path=database/migrations/2026_12_23_000002_normalizar_curso_actividades.php
+```
+
+La reversión reconstruye `curso_id`, incluidas las actividades creadas tras normalizar, y lo vuelve obligatorio. Confirma en `migrate:status` que la migración de actividades figura como pendiente y la de cursos sigue aplicada. Comprueba que `actividades.curso_id` vuelve a ser `NOT NULL` con su FK, que los disparadores del Bloque 2 se retiraron y que la pertenencia y el historial se conservan. Luego vuelve al código del Bloque 1. En MariaDB hay pasos DDL con confirmación implícita. Tras una interrupción, conserva el mantenimiento y verifica el registro de migraciones, la nulabilidad de la columna y los disparadores antes de reintentar.

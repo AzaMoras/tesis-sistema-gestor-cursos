@@ -33,7 +33,7 @@ final class ReportesInstitucionalesTest extends InscripcionPublicaTestCase
             Pago::forceCreate(['inscripcion_id' => $confirmada->id, 'referencia_interna' => Str::uuid()->toString(),
                 'metodo' => 'simulado', 'estado' => $estado, 'monto' => $monto, 'moneda' => 'MXN']);
         }
-        $actividad = Actividad::forceCreate(['curso_id' => $this->curso->id, 'titulo' => 'Práctica privada',
+        $actividad = Actividad::forceCreate(['titulo' => 'Práctica privada',
             'tipo' => 'tarea', 'grupo_id' => $this->grupo->id, 'estado' => 'publicada']);
         $entrega = Entrega::forceCreate(['inscripcion_id' => $confirmada->id, 'actividad_id' => $actividad->id, 'fecha_entrega' => now()]);
         Evaluacion::forceCreate(['entrega_id' => $entrega->id, 'calificacion' => '90', 'fecha_evaluacion' => now()]);
