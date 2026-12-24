@@ -48,3 +48,17 @@ php artisan migrate:rollback --batch=NUMERO_DE_LOTE --path=database/migrations/2
 ```
 
 La reversión reconstruye `curso_id`, incluidas las actividades creadas tras normalizar, y lo vuelve obligatorio. Confirma en `migrate:status` que la migración de actividades figura como pendiente y la de cursos sigue aplicada. Comprueba que `actividades.curso_id` vuelve a ser `NOT NULL` con su FK, que los disparadores del Bloque 2 se retiraron y que la pertenencia y el historial se conservan. Luego vuelve al código del Bloque 1. En MariaDB hay pasos DDL con confirmación implícita. Tras una interrupción, conserva el mantenimiento y verifica el registro de migraciones, la nulabilidad de la columna y los disparadores antes de reintentar.
+
+## Normalización de invitaciones · Issue #65, Bloque 4
+
+Cada invitación tiene un solo destinatario. Las globales guardan `user_id` directamente. Las institucionales guardan `asignacion_id` y obtienen el usuario mediante `usuario_rol.user_id`. La migración coteja ambas referencias, incluidas las invitaciones históricas, antes de retirar el titular duplicado. Protege el origen de la invitación y conserva la invalidación por cambios de cuenta en ambos ámbitos.
+
+**Excepción histórica explícita.** Se conserva `expira_en` como el vencimiento registrado al emitir la invitación, aunque la regla actual lo calcule como 12 horas desde `emitida_en`. El estado de envío, las aceptaciones y las revocaciones describen hechos de cada invitación. Las suspensiones y revocaciones de rol en `inactivos` conservan el ámbito y las fechas de la medida administrativa.
+
+Para aplicar o revertir, confirma el servidor y el esquema, comprueba el respaldo, pon la aplicación en mantenimiento y detén los procesos que escriben o envían invitaciones. Consulta `php artisan migrate:status` para identificar el lote y revisa las dependencias posteriores. Para revertir, sustituye `NUMERO_DE_LOTE` por el lote verificado:
+
+```sh
+php artisan migrate:rollback --batch=NUMERO_DE_LOTE --path=database/migrations/2026_12_23_000003_normalizar_destinatario_invitaciones.php
+```
+
+Confirma que esta migración figura como pendiente y que cursos y actividades siguen aplicadas. Comprueba que `user_id` vuelve a ser obligatorio y coincide con la asignación cuando existe. Coteja los identificadores, vencimientos, aceptaciones y revocaciones, y verifica que el disparador de cambios de cuenta vuelve a usar la referencia directa. Mantén el mantenimiento hasta completar esas verificaciones y restaurar el código compatible. MariaDB confirma DDL de forma implícita. Si se interrumpe el procedimiento, verifica primero el registro de migraciones, la nulabilidad y los disparadores.

@@ -72,7 +72,8 @@ final class InvitacionesCuenta
         $this->invalidarBloqueada($actor, $usuario, 'reenvio');
         $token = bin2hex(random_bytes(32));
         $ahora = now()->timestamp;
-        $invitacion = $usuario->invitaciones()->forceCreate([
+        $invitacion = InvitacionCuenta::forceCreate([
+            'user_id' => $asignacion === null ? $usuario->id : null,
             'asignacion_id' => $asignacion?->id,
             'token_hash' => hash('sha256', $token),
             'correo_hash' => hash('sha256', $usuario->email),
@@ -116,7 +117,7 @@ final class InvitacionesCuenta
         if (! $usuario->activacion_pendiente) {
             return;
         }
-        $invitacion = $usuario->invitaciones()->latest('id')->lockForUpdate()->first();
+        $invitacion = $this->invitacionBloqueada($usuario);
         if (! $invitacion || ! $invitacion->disponible()) {
             return;
         }
@@ -150,14 +151,15 @@ final class InvitacionesCuenta
 
         $huella = hash('sha256', $token);
         // Identifica la cuenta sin tomar bloqueos. Toda decisión se revalida después de bloquearla.
-        $referencia = InvitacionCuenta::query()->useWritePdo()->where('token_hash', $huella)->first(['id', 'user_id']);
+        $referencia = InvitacionCuenta::query()->fromSub(InvitacionCuenta::consultaConDestinatario(), 'invitaciones_cuenta')
+            ->useWritePdo()->where('token_hash', $huella)->first(['id', 'destinatario_id']);
         if (! $referencia) {
             return false;
         }
 
         return DB::transaction(function () use ($referencia, $huella, $password): bool {
-            $usuario = User::query()->lockForUpdate()->find($referencia->user_id);
-            $invitacion = $usuario?->invitaciones()->lockForUpdate()->find($referencia->id);
+            $usuario = User::query()->lockForUpdate()->find($referencia->destinatario_id);
+            $invitacion = $usuario ? $this->invitacionBloqueada($usuario, $referencia->id) : null;
             if (! $invitacion || ! $this->vigente($usuario, $invitacion, $huella)) {
                 return false;
             }
@@ -186,7 +188,7 @@ final class InvitacionesCuenta
 
         return DB::transaction(function () use ($id, $invitacionId, $huella, $token, $url): bool {
             $usuario = User::query()->lockForUpdate()->find($id);
-            $invitacion = $usuario?->invitaciones()->lockForUpdate()->find($invitacionId);
+            $invitacion = $usuario ? $this->invitacionBloqueada($usuario, $invitacionId) : null;
             if (! $invitacion || $invitacion->enviada_at || ! $this->vigente($usuario, $invitacion, $huella)) {
                 return true;
             }
@@ -217,7 +219,7 @@ final class InvitacionesCuenta
     {
         DB::transaction(function () use ($usuarioId, $invitacionId): void {
             $usuario = User::query()->lockForUpdate()->find($usuarioId);
-            $ultima = $usuario?->invitaciones()->latest('id')->lockForUpdate()->first();
+            $ultima = $usuario ? $this->invitacionBloqueada($usuario) : null;
             if ($ultima?->id === $invitacionId && $ultima->enviada_at === null) {
                 $this->invalidarBloqueada(null, $usuario, 'envio_agotado');
             }
@@ -227,7 +229,7 @@ final class InvitacionesCuenta
     /** @return array{InvitacionCuenta, ?UsuarioRol} */
     private function invitacionAdministrable(User $usuario, ?int $institucionId): array
     {
-        $invitacion = $usuario->invitaciones()->latest('id')->lockForUpdate()->first();
+        $invitacion = $this->invitacionBloqueada($usuario);
         if (! $invitacion || ! $usuario->activacion_pendiente || $usuario->trashed()) {
             throw ValidationException::withMessages(['invitacion' => 'La cuenta no tiene una activación pendiente.']);
         }
@@ -237,6 +239,20 @@ final class InvitacionesCuenta
         }
 
         return [$invitacion, $asignacion];
+    }
+
+    private function invitacionBloqueada(User $usuario, ?int $id = null): ?InvitacionCuenta
+    {
+        $directas = InvitacionCuenta::query()->destinatarioDirecto($usuario->id)->lockForUpdate();
+        $institucionales = InvitacionCuenta::query()->destinatarioInstitucional($usuario->id)->lockForUpdate();
+        if ($id !== null) {
+            return $directas->find($id) ?? $institucionales->find($id);
+        }
+
+        $directa = $directas->latest('id')->first();
+        $institucional = $institucionales->latest('id')->first();
+
+        return ($directa?->id ?? 0) > ($institucional?->id ?? 0) ? $directa : $institucional;
     }
 
     private function vigente(User $usuario, InvitacionCuenta $invitacion, string $huella): bool
