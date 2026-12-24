@@ -8,15 +8,15 @@ Aula Verde es un sistema web para que distintas instituciones publiquen cursos y
 | --- | --- |
 | Catálogo público | Búsqueda, filtros y fichas de cursos publicados con fechas, modalidad, costo, requisitos y disponibilidad por grupo. |
 | Cuentas y correo | Autorregistro con nombre, correo único normalizado y contraseña. El alta crea una cuenta activa y un perfil Participante, con sesión inmediata. La vinculación institucional se valida al inscribirse. Las rutas académicas protegidas exigen confirmar el correo cuando la opción está habilitada. |
-| Oferta y contenido | Gestión de categorías, cursos, ediciones, grupos, asignaciones docentes, módulos y materiales por enlace. La edición aplica restricciones cuando existe historial de inscripciones. |
+| Oferta y contenido | Gestión de categorías, cursos, ediciones, grupos, asignaciones docentes, módulos y materiales por enlace. La edición aplica restricciones cuando existe historial de inscripciones. Cada material se guarda como borrador y se publica u oculta con una acción propia. Los módulos no tienen estado de publicación. El contenido queda protegido cuando el curso ya tiene entregas o constancias. |
 | Inscripción y cupos | Inscripción gratuita y cancelación cuando las reglas lo permiten. La lista de espera ofrece los lugares liberados al siguiente participante elegible por orden de llegada y reserva cada oferta durante 24 horas. |
 | Pago simulado | Reserva de cupo por 24 horas en una edición con precio. El participante registra un pago ficticio propio y el personal con permiso institucional lo aprueba o rechaza. La aprobación confirma la inscripción. |
 | Requisitos documentales | Prerrequisitos configurables por curso. El participante carga evidencias en PDF, JPG o PNG de hasta 5 MB. El personal autorizado revisa los archivos privados y deja constancia de su decisión. Un requisito obligatorio debe quedar validado antes de la inscripción. |
-| Aula virtual | «Mis cursos», acceso a módulos publicados, vigencia por edición y prórroga según la política aplicable. Actividades, entregas, evaluación, retroalimentación, reforzamiento, progreso y emisión y descarga de constancias internas. |
+| Aula virtual | «Mis cursos», vigencia por edición y prórroga según la política aplicable. Con la inscripción confirmada y, si la edición define una vigencia, dentro de ese plazo, el aula muestra todos los módulos del curso en su orden y solo los materiales publicados de cada uno. Actividades, entregas, evaluación, retroalimentación, reforzamiento, progreso y emisión y descarga de constancias internas. |
 | Acompañamiento docente | Agenda del instructor, sesiones virtuales por enlace externo y registro de asistencia virtual cuando corresponde al grupo. |
 | Gestión y reportes | Paneles institucional y global, cuentas, roles, validación docente, invitaciones administrativas según configuración y bitácora. Los reportes ofrecen indicadores, exportación de inscripciones en CSV y consulta de ocupación en JSON. |
 
-La verificación y la recuperación de contraseña entregan por correo de texto plano una cadena temporal cifrada con `Crypt::encryptString`. La persona pega el código en el formulario de Aula Verde, lo que evita depender de enlaces que el proveedor de correo pueda reescribir. El código de verificación dura 60 minutos y el de recuperación, 30. Guardar la nueva contraseña consume el token de recuperación y revoca las sesiones anteriores. Las invitaciones administrativas tienen su propio flujo de activación por enlace de un solo uso.
+La verificación y la recuperación de contraseña entregan por correo de texto plano una cadena temporal cifrada con `Crypt::encryptString`. La persona pega el código en el formulario de Aula Verde, lo que evita depender de enlaces que el proveedor de correo pueda reescribir. El código de verificación dura 60 minutos. El de recuperación dura 30 minutos por defecto y su caducidad se configura con `PASSWORD_RECOVERY_EXPIRE_MINUTES`. Guardar la nueva contraseña consume el token de recuperación y revoca las sesiones anteriores. Las invitaciones administrativas tienen su propio flujo de activación por enlace de un solo uso.
 
 ### Configuración operativa al 22 de diciembre de 2026
 
@@ -53,7 +53,7 @@ La autorización se comprueba en el servidor según la operación, el estado de 
 
 ### Con Docker y MariaDB
 
-Requiere Docker Compose con `up --wait` y `config --no-env-resolution`, PHP 8.4 CLI y el puerto 8080 libre. Desde la raíz, en una instalación nueva:
+Requiere Docker Compose con `up --wait` y `config --no-env-resolution`, PHP 8.4 CLI y tres puertos libres en `127.0.0.1`: 8080 (aplicación), 8025 (bandeja de Mailpit) y 1025 (SMTP de Mailpit). MariaDB y PHP-FPM solo usan puertos internos de Docker. Desde la raíz, en una instalación nueva:
 
 ```powershell
 php scripts/docker-init.php
@@ -74,6 +74,14 @@ Abre [Aula Verde local](http://127.0.0.1:8080) y [Mailpit](http://127.0.0.1:8025
 docker compose --profile mail up -d --build --wait mail-worker
 ```
 
+Las invitaciones administrativas están desactivadas por defecto. Para habilitarlas en local, define `ACCOUNT_INVITATIONS_ENABLED=true` en `.docker/local/app-mariadb.env`, el archivo privado que comparten la aplicación y el trabajador, y recrea los servicios:
+
+```powershell
+docker compose --profile mail up -d --no-deps --force-recreate app mail-worker nginx
+```
+
+Mientras están desactivadas, el alta de personal no está disponible y `/activar-cuenta` responde `404`. Cada enlace dura 12 horas. En producción se requiere además que `APP_URL` use HTTPS y validar antes la entrega de correo. [Habilitar invitaciones en producción](docs/DESPLIEGUE_PRODUCCION.md#habilitar-invitaciones-administrativas)
+
 Guarda las claves y archivos privados fuera de Git. La guía también cubre respaldos, comprobación HTTP y aprovisionamiento de roles. [Guía de Docker](docs/DOCKER.md) · [Inicialización institucional](docs/INICIALIZACION_INSTITUCIONAL_LOCAL.md)
 
 ### Con PHP en el equipo
@@ -86,7 +94,7 @@ Genera la clave con `php artisan key:generate` solo en una instalación nueva. A
 
 `Database\Seeders\DemostracionSeeder` prepara instituciones, cursos y cuentas ficticias de administración, coordinación, instrucción y participación en una base aislada. Se ejecuta explícitamente y deja intactas las asignaciones globales. El acceso global sigue su procedimiento de aprovisionamiento propio. Las credenciales de la demostración se administran de forma privada. [Preparar y recorrer la demostración](docs/DEMO_SEEDER.md) · [Administración global](docs/SUPERADMINISTRACION_GLOBAL.md)
 
-Las cuentas ficticias recorren los flujos de la aplicación en la instalación de demostración. Los prototipos Blade viven en `/_demo-tesis`. Laravel los deshabilita por defecto en producción y Nginx responde `404` para ese prefijo.
+Las cuentas ficticias recorren los flujos de la aplicación en la instalación de demostración. Los prototipos Blade viven en `/_demo-tesis`. Laravel los habilita por defecto fuera de producción y los deshabilita en producción; `TESIS_VISTAS_DEMO_ENABLED` permite cambiarlo. Además, la configuración de Nginx para producción responde `404` para ese prefijo. La de Docker local no lo bloquea.
 
 ## Tareas programadas (scheduler)
 
