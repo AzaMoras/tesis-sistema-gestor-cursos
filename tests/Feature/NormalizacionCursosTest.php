@@ -14,8 +14,9 @@ class NormalizacionCursosTest extends TestCase
 
     public function test_la_migracion_detecta_discrepancias_y_revierte_cursos_con_historial(): void
     {
-        self::assertSame(0, Artisan::call('migrate'));
-        $this->revertirMigracion();
+        $nombre = pathinfo(self::MIGRACION, PATHINFO_FILENAME);
+        $anteriores = array_filter(glob(database_path('migrations/*.php')), fn (string $ruta) => basename($ruta, '.php') < $nombre);
+        self::assertSame(0, Artisan::call('migrate', ['--path' => array_values($anteriores), '--realpath' => true]));
 
         $institucion = DB::table('instituciones')->insertGetId(['nombre' => 'Centro', 'slug' => 'centro']);
         $ajena = DB::table('instituciones')->insertGetId(['nombre' => 'Otro centro', 'slug' => 'otro-centro']);
@@ -45,18 +46,18 @@ class NormalizacionCursosTest extends TestCase
         $this->assertDatabaseHas('ediciones', ['id' => $edicion, 'curso_id' => $curso]);
         $nuevo = DB::table('cursos')->insertGetId(['titulo' => 'Posterior a la migración'] + $datos);
 
-        $this->revertirMigracion();
+        $lote = DB::table('migrations')->where('migration', $nombre)->value('batch');
+        self::assertNotNull($lote);
+        $posterior = ['migration' => '2026_12_24_000001_migracion_posterior_de_prueba', 'batch' => $lote + 1];
+        DB::table('migrations')->insert($posterior);
+        self::assertSame(0, Artisan::call('migrate:rollback', ['--path' => self::MIGRACION, '--batch' => $lote]));
+        $this->assertDatabaseMissing('migrations', ['migration' => $nombre]);
+        $this->assertDatabaseHas('migrations', $posterior);
         $this->assertDatabaseHas('cursos', ['id' => $curso, 'institucion_id' => $institucion] + $datos);
         $this->assertDatabaseHas('cursos', ['id' => $nuevo, 'institucion_id' => $institucion]);
         $this->assertDatabaseHas('ediciones', ['id' => $edicion, 'curso_id' => $curso]);
         self::assertTrue(Schema::hasIndex('cursos', ['institucion_id', 'estado']));
         self::assertTrue(Schema::hasForeignKey('cursos', ['institucion_id']));
         self::assertEmpty(DB::select('PRAGMA foreign_key_check'));
-    }
-
-    private function revertirMigracion(): void
-    {
-        self::assertSame(0, Artisan::call('migrate:rollback', ['--path' => self::MIGRACION, '--step' => 1]));
-        self::assertTrue(Schema::hasColumn('cursos', 'institucion_id'));
     }
 }

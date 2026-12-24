@@ -21,16 +21,18 @@
 
 `cursos.categoria_id` es obligatorio y referencia `categorias_curso.id` con borrado restringido. La institución se obtiene de `categorias_curso.institucion_id`. La migración valida todos los cursos, incluidas las bajas lógicas, antes de retirar la columna redundante, su FK y el índice asociado. Si hay alguna discrepancia, se debe detener el procedimiento e investigar la pertenencia con el equipo.
 
+Está prohibido trasladar una categoría de curso a otra institución, también mediante SQL de mantenimiento o cargas de datos. Cambiar su institución trasladaría la pertenencia de todos sus cursos, incluidos los históricos. La gestión de categorías conserva la institución asignada al crearlas.
+
 ### Reversión
 
 1. Confirma el servidor y el esquema objetivo. Pon la aplicación en mantenimiento y detén los procesos en segundo plano durante todo el cambio de esquema y código. Conserva un respaldo verificado y ensaya sobre una restauración aislada.
-2. Comprueba en `migrate:status` que `2026_12_23_000001_normalizar_institucion_cursos` sea la última migración aplicada. Si existen migraciones posteriores, revisa sus dependencias antes de continuar.
-3. Desde la versión que contiene la migración, ejecuta:
+2. Consulta `php artisan migrate:status` y anota el número de lote de `2026_12_23_000001_normalizar_institucion_cursos`. Si hay migraciones posteriores, comprueba que sean compatibles con la reversión antes de continuar.
+3. Desde la versión que contiene la migración, sustituye `NUMERO_DE_LOTE` por el número de lote verificado y ejecuta:
 
    ```sh
-   php artisan migrate:rollback --step=1 --path=database/migrations/2026_12_23_000001_normalizar_institucion_cursos.php
+   php artisan migrate:rollback --batch=NUMERO_DE_LOTE --path=database/migrations/2026_12_23_000001_normalizar_institucion_cursos.php
    ```
 
-   La reversión reconstruye `cursos.institucion_id` a partir de la categoría de cada curso, incluidos los creados después de normalizar. Restaura la obligatoriedad de la columna, su FK y el índice `(institucion_id, estado)`.
-4. Verifica que cada valor reconstruido coincide con su categoría, que se conservan los identificadores y que el esquema tiene las restricciones anteriores. Si una interrupción en MariaDB dejó la columna nullable, mantén las escrituras detenidas y vuelve a ejecutar la reversión después de comprobar que la migración sigue aplicada.
+   La reversión reconstruye `cursos.institucion_id` a partir de la categoría de cada curso, incluidos los creados después de normalizar. Restaura la obligatoriedad de la columna, su FK y el índice `(institucion_id, estado)`. Si el lote incluye otras migraciones, Laravel puede mostrar `Migration not found` para las excluidas por `--path`. Confirma el resultado con el paso 4.
+4. Confirma en `migrate:status` que la migración de cursos figure como pendiente y que las demás conserven su estado. Comprueba con `SHOW CREATE TABLE cursos` que `institucion_id` existe como `NOT NULL`, con su FK hacia `instituciones` y el índice `(institucion_id, estado)`. Coteja los identificadores y la pertenencia de cada curso con su categoría. Si falta alguna comprobación, mantén la aplicación en mantenimiento. Si una interrupción en MariaDB dejó la columna nullable y la migración sigue aplicada, revisa el estado y vuelve a ejecutar la reversión del mismo lote.
 5. Restaura el código compatible con el esquema anterior antes de reanudar las escrituras.

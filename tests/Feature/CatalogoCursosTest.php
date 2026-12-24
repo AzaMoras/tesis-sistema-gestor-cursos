@@ -116,6 +116,8 @@ class CatalogoCursosTest extends TestCase
         $this->categoria->forceFill(['estado' => 'activa'])->save();
         $this->categoria->delete();
         $this->get('/cursos/'.$curso->id)->assertNotFound();
+        self::assertTrue(Curso::query()->deInstitucion($this->institucion->id)->whereKey($curso->id)->exists());
+        self::assertFalse(Curso::query()->deInstitucion($this->institucion->id, incluirCategoriasEliminadas: false)->whereKey($curso->id)->exists());
     }
 
     public function test_el_catalogo_muestra_la_institucion_de_la_categoria(): void
