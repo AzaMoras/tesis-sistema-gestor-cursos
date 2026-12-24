@@ -41,10 +41,14 @@ final class InvitacionCuenta extends Model
             ->selectRaw('COALESCE(invitaciones_cuenta.user_id, origen_invitacion.user_id) as destinatario_id');
     }
 
-    public function scopeParaDestinatario(Builder $consulta, int $usuario): Builder
+    public function scopeDestinatarioDirecto(Builder $consulta, int $usuario): Builder
     {
-        return $consulta->where(fn (Builder $destino) => $destino->where('invitaciones_cuenta.user_id', $usuario)
-            ->orWhereIn('invitaciones_cuenta.asignacion_id', UsuarioRol::query()->select('id')->where('user_id', $usuario)));
+        return $consulta->where('invitaciones_cuenta.user_id', $usuario);
+    }
+
+    public function scopeDestinatarioInstitucional(Builder $consulta, int $usuario): Builder
+    {
+        return $consulta->whereIn('invitaciones_cuenta.asignacion_id', UsuarioRol::query()->select('id')->where('user_id', $usuario));
     }
 
     public function disponible(): bool

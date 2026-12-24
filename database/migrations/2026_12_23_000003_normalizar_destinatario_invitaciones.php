@@ -105,11 +105,17 @@ return new class extends Migration
 
     private function protegerCambiosDeCuenta(bool $normalizado): void
     {
-        $destinatario = $normalizado
-            ? '(user_id = OLD.id OR asignacion_id IN (SELECT id FROM usuario_rol WHERE user_id = OLD.id))'
-            : 'user_id = OLD.id';
-        $actualizar = "UPDATE invitaciones_cuenta SET revocada_at = CURRENT_TIMESTAMP
-            WHERE {$destinatario} AND aceptada_at IS NULL AND revocada_at IS NULL;";
+        $actualizar = 'UPDATE invitaciones_cuenta SET revocada_at = CURRENT_TIMESTAMP
+            WHERE user_id = OLD.id AND aceptada_at IS NULL AND revocada_at IS NULL;';
+        if ($normalizado) {
+            $actualizar .= $this->sqlite()
+                ? ' UPDATE invitaciones_cuenta SET revocada_at = CURRENT_TIMESTAMP
+                    WHERE asignacion_id IN (SELECT id FROM usuario_rol WHERE user_id = OLD.id)
+                    AND aceptada_at IS NULL AND revocada_at IS NULL;'
+                : ' UPDATE invitaciones_cuenta AS i JOIN usuario_rol AS a ON a.id = i.asignacion_id
+                    SET i.revocada_at = CURRENT_TIMESTAMP
+                    WHERE a.user_id = OLD.id AND i.aceptada_at IS NULL AND i.revocada_at IS NULL;';
+        }
         if ($this->sqlite()) {
             DB::unprepared("CREATE TRIGGER invitacion_usuario_actualizado
                 AFTER UPDATE OF email, estado_cuenta, activacion_pendiente, deleted_at ON users

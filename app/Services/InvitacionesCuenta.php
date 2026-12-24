@@ -15,7 +15,6 @@ use App\Services\Soporte\CuotasRecuperacion;
 use App\Services\Soporte\RevocacionAcceso;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -118,7 +117,7 @@ final class InvitacionesCuenta
         if (! $usuario->activacion_pendiente) {
             return;
         }
-        $invitacion = $this->invitacionesBloqueadas($usuario)->latest('id')->first();
+        $invitacion = $this->invitacionBloqueada($usuario);
         if (! $invitacion || ! $invitacion->disponible()) {
             return;
         }
@@ -160,7 +159,7 @@ final class InvitacionesCuenta
 
         return DB::transaction(function () use ($referencia, $huella, $password): bool {
             $usuario = User::query()->lockForUpdate()->find($referencia->destinatario_id);
-            $invitacion = $usuario ? $this->invitacionesBloqueadas($usuario)->find($referencia->id) : null;
+            $invitacion = $usuario ? $this->invitacionBloqueada($usuario, $referencia->id) : null;
             if (! $invitacion || ! $this->vigente($usuario, $invitacion, $huella)) {
                 return false;
             }
@@ -189,7 +188,7 @@ final class InvitacionesCuenta
 
         return DB::transaction(function () use ($id, $invitacionId, $huella, $token, $url): bool {
             $usuario = User::query()->lockForUpdate()->find($id);
-            $invitacion = $usuario ? $this->invitacionesBloqueadas($usuario)->find($invitacionId) : null;
+            $invitacion = $usuario ? $this->invitacionBloqueada($usuario, $invitacionId) : null;
             if (! $invitacion || $invitacion->enviada_at || ! $this->vigente($usuario, $invitacion, $huella)) {
                 return true;
             }
@@ -220,7 +219,7 @@ final class InvitacionesCuenta
     {
         DB::transaction(function () use ($usuarioId, $invitacionId): void {
             $usuario = User::query()->lockForUpdate()->find($usuarioId);
-            $ultima = $usuario ? $this->invitacionesBloqueadas($usuario)->latest('id')->first() : null;
+            $ultima = $usuario ? $this->invitacionBloqueada($usuario) : null;
             if ($ultima?->id === $invitacionId && $ultima->enviada_at === null) {
                 $this->invalidarBloqueada(null, $usuario, 'envio_agotado');
             }
@@ -230,7 +229,7 @@ final class InvitacionesCuenta
     /** @return array{InvitacionCuenta, ?UsuarioRol} */
     private function invitacionAdministrable(User $usuario, ?int $institucionId): array
     {
-        $invitacion = $this->invitacionesBloqueadas($usuario)->latest('id')->first();
+        $invitacion = $this->invitacionBloqueada($usuario);
         if (! $invitacion || ! $usuario->activacion_pendiente || $usuario->trashed()) {
             throw ValidationException::withMessages(['invitacion' => 'La cuenta no tiene una activación pendiente.']);
         }
@@ -242,9 +241,18 @@ final class InvitacionesCuenta
         return [$invitacion, $asignacion];
     }
 
-    private function invitacionesBloqueadas(User $usuario): Builder
+    private function invitacionBloqueada(User $usuario, ?int $id = null): ?InvitacionCuenta
     {
-        return InvitacionCuenta::query()->paraDestinatario($usuario->id)->lockForUpdate();
+        $directas = InvitacionCuenta::query()->destinatarioDirecto($usuario->id)->lockForUpdate();
+        $institucionales = InvitacionCuenta::query()->destinatarioInstitucional($usuario->id)->lockForUpdate();
+        if ($id !== null) {
+            return $directas->find($id) ?? $institucionales->find($id);
+        }
+
+        $directa = $directas->latest('id')->first();
+        $institucional = $institucionales->latest('id')->first();
+
+        return ($directa?->id ?? 0) > ($institucional?->id ?? 0) ? $directa : $institucional;
     }
 
     private function vigente(User $usuario, InvitacionCuenta $invitacion, string $huella): bool

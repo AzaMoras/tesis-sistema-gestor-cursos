@@ -191,6 +191,28 @@ function probarCarrera(array $primera, array $segunda, bool $esperado = false): 
     }
 }
 
+function probarCuentasIndependientes(array $primera, array $segunda): void
+{
+    DB::beginTransaction();
+    $proceso = null;
+    try {
+        comprobar($primera['usuario'] !== $segunda['usuario'] && ejecutar($primera), 'Falló la primera cuenta de ensayo.');
+        [$proceso] = iniciar($segunda);
+        $limite = microtime(true) + 8;
+        while ($proceso->isRunning() && microtime(true) < $limite) {
+            usleep(50000);
+        }
+        comprobar(! $proceso->isRunning(), 'La segunda cuenta quedó bloqueada por la primera.');
+        comprobar(resultado($proceso), 'La segunda cuenta no completó su operación.');
+        DB::commit();
+    } finally {
+        if (DB::transactionLevel() > 0) {
+            DB::rollBack();
+        }
+        $proceso?->stop();
+    }
+}
+
 function codigo(User $usuario): array
 {
     $payload = json_decode(DB::table('jobs')->latest('id')->first()->payload, true, flags: JSON_THROW_ON_ERROR);
@@ -256,6 +278,30 @@ function ensayar(): void
     comprobar($usuario->invitaciones()->sole()->enviada_at === null, 'El worker envió una invitación suspendida.');
     echo "Carrera suspension / worker OK\n";
 
+    $global = $usuarios->crearCuentaDesdeGlobal($super, 'Cuenta global de ensayo', 'aceptar-global@example.test');
+    $codigoGlobal = codigo($global);
+    $personal = $usuarios->crearPersonal($admin, $institucion->id, 'Personal de ensayo', 'aceptar-institucional@example.test', 'coordinador');
+    $codigoPersonal = codigo($personal);
+    probarCuentasIndependientes(['accion' => 'aceptar'] + $codigoGlobal, ['accion' => 'aceptar'] + $codigoPersonal);
+    comprobar($global->fresh()->estado_cuenta === 'activa' && $personal->fresh()->estado_cuenta === 'activa'
+        && $global->invitaciones()->sole()->aceptada_at !== null && $personal->invitaciones()->sole()->aceptada_at !== null,
+        'Las aceptaciones independientes no conservaron su resultado.');
+    echo "Aceptacion simultanea de cuentas distintas OK\n";
+
+    $suspendida = $usuarios->crearPersonal($admin, $institucion->id, 'Personal de ensayo', 'suspender-distinta@example.test', 'coordinador');
+    $codigoSuspendida = codigo($suspendida);
+    $enviada = $usuarios->crearCuentaDesdeGlobal($super, 'Cuenta global de ensayo', 'enviar-distinta@example.test');
+    $codigoEnviada = codigo($enviada);
+    probarCuentasIndependientes(['accion' => 'suspension', 'actor' => $super->id] + $codigoSuspendida,
+        ['accion' => 'entregar'] + $codigoEnviada);
+    $invitacionEnviada = $enviada->invitaciones()->sole();
+    comprobar($suspendida->fresh()->estado_cuenta === 'inactiva' && $suspendida->invitaciones()->sole()->revocada_at !== null
+        && $enviada->fresh()->estado_cuenta === 'pendiente' && $invitacionEnviada->enviada_at !== null
+        && $invitacionEnviada->revocada_at === null, 'La suspensión o el envío afectó a la otra cuenta.');
+    echo "Suspension y envio entre cuentas distintas OK\n";
+
+    // El ensayo de presupuesto comienza sin las reservas generadas por los envíos anteriores.
+    DB::table('cuotas_recuperacion')->delete();
     $procesos = [];
     DB::beginTransaction();
     try {
