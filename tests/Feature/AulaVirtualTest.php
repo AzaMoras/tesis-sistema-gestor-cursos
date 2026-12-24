@@ -321,7 +321,7 @@ class AulaVirtualTest extends InscripcionPublicaTestCase
         $material = MaterialCurso::latest('id')->firstOrFail();
         $this->actingAs($this->usuario)->get($this->aula())->assertOk()->assertSee('Módulo creado desde gestión')->assertDontSee('Nuevo video educativo');
         $this->actingAs($admin)->post($base.'/'.$modulo->id.'/materiales/'.$material->id.'/publicar')->assertRedirect();
-        $otroCurso = $this->record(Curso::class, ['institucion_id' => $this->institucion->id, 'categoria_id' => $this->categoria->id, 'titulo' => 'Otro curso', 'descripcion' => 'Otro', 'estado' => 'publicado']);
+        $otroCurso = $this->record(Curso::class, ['categoria_id' => $this->categoria->id, 'titulo' => 'Otro curso', 'descripcion' => 'Otro', 'estado' => 'publicado']);
         $otroModulo = $this->record(ModuloCurso::class, ['curso_id' => $otroCurso->id, 'titulo' => 'Contenido de otro curso', 'orden' => 1]);
         $this->record(MaterialCurso::class, ['modulo_id' => $otroModulo->id, 'titulo' => 'Recurso ajeno publicado', 'tipo' => 'enlace', 'url_externa' => 'https://example.org/ajeno', 'orden' => 1, 'publicado' => true]);
         $this->actingAs($this->usuario)->get($this->aula())->assertOk()->assertSee('Nuevo video educativo')->assertDontSee('Recurso ajeno publicado')->assertDontSee('Contenido de otro curso');

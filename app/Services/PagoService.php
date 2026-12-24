@@ -163,7 +163,7 @@ final class PagoService
 
     private function pagoBloqueado(int $institucionId, int $pagoId): array
     {
-        $referencia = Pago::query()->whereHas('inscripcion.grupo.edicion.curso', fn ($query) => $query->where('institucion_id', $institucionId))
+        $referencia = Pago::query()->whereHas('inscripcion.grupo.edicion.curso', fn ($query) => $query->deInstitucion($institucionId))
             ->findOrFail($pagoId);
         $inscripcion = $this->acceso->inscripcion($institucionId, $referencia->inscripcion_id, true);
         $pago = Pago::query()->where('inscripcion_id', $inscripcion->getKey())->lockForUpdate()->findOrFail($pagoId);

@@ -127,7 +127,7 @@ final class RequisitosInscripcionService
         abort_unless(config('operacion.requisitos_documentales') === true, 404);
         $this->acceso->usuario($actor, $institucion, self::REVISAR);
 
-        return EvidenciaRequisito::query()->whereHas('curso', fn (Builder $q) => $q->where('institucion_id', $institucion))
+        return EvidenciaRequisito::query()->whereHas('curso', fn (Builder $q) => $q->deInstitucion($institucion))
             ->whereHas('requisito', fn (Builder $q) => $q->where('institucion_id', $institucion));
     }
 

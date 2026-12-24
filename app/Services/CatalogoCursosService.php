@@ -16,11 +16,10 @@ class CatalogoCursosService
     public function cursos(): Builder
     {
         return Curso::query()
-            ->select(['id', 'institucion_id', 'categoria_id', 'titulo', 'descripcion', 'objetivos', 'estado'])
+            ->select(['id', 'categoria_id', 'titulo', 'descripcion', 'objetivos', 'estado'])
             ->where('estado', config('operacion.publicacion.cursos'))
-            ->whereHas('institucion', fn ($q) => $q->where('estado', 'activa'))
-            ->whereHas('categoria', fn ($q) => $q->where('estado', 'activa')
-                ->whereColumn('categorias_curso.institucion_id', 'cursos.institucion_id'));
+            ->whereHas('institucion', fn ($q) => $q->where('instituciones.estado', 'activa'))
+            ->whereHas('categoria', fn ($q) => $q->where('estado', 'activa'));
     }
 
     private function edicionesPublicas(Builder $query): void
@@ -32,7 +31,7 @@ class CatalogoCursosService
     public function conOferta(): Builder
     {
         return $this->cursos()->with([
-            'institucion:id,nombre', 'categoria:id,nombre,estado',
+            'institucion:instituciones.id,instituciones.nombre', 'categoria:id,institucion_id,nombre,estado',
             'ediciones' => function ($q): void {
                 $this->edicionesPublicas($q->getQuery());
                 $q->select(['id', 'curso_id', 'clave', 'modalidad', 'fecha_inicio', 'fecha_fin',

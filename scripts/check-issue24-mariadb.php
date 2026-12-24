@@ -39,7 +39,7 @@ function issue24Fixture(Connection $db): array
     }
     $categoria = $insert('categorias_curso', ['institucion_id' => $institucion, 'nombre' => 'Pruebas', 'slug' => 'pruebas']);
     $curso = $insert('cursos', [
-        'institucion_id' => $institucion, 'categoria_id' => $categoria, 'titulo' => 'Curso',
+        'categoria_id' => $categoria, 'titulo' => 'Curso',
         'descripcion' => 'Prueba de concurrencia', 'estado' => 'publicado',
     ]);
     $grupos = [];

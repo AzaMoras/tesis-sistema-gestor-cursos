@@ -112,7 +112,7 @@ DB::transaction(function (): void {
         'institucion_id' => $institucion, 'nombre' => 'Revisión visual', 'slug' => 'revision-visual',
     ]);
     $curso = DB::table('cursos')->insertGetId([
-        'institucion_id' => $institucion, 'categoria_id' => $categoria, 'titulo' => 'Curso virtual de prueba',
+        'categoria_id' => $categoria, 'titulo' => 'Curso virtual de prueba',
         'descripcion' => 'Datos ficticios para la revisión visual.', 'estado' => 'publicado',
     ]);
 

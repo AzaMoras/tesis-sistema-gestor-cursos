@@ -24,7 +24,7 @@ class GestionOfertaEdicionTest extends ServiceTestCase
 
     public function test_curso_borrador_se_edita_y_publica_con_su_categoria(): void
     {
-        $curso = $this->record(Curso::class, ['institucion_id' => $this->institucion->id, 'categoria_id' => $this->grupo->edicion->curso->categoria_id, 'titulo' => 'Borrador', 'descripcion' => 'Inicial']);
+        $curso = $this->record(Curso::class, ['categoria_id' => $this->grupo->edicion->curso->categoria_id, 'titulo' => 'Borrador', 'descripcion' => 'Inicial']);
         $this->put($this->cursoUrl($curso), ['categoria_id' => $curso->categoria_id, 'titulo' => 'Borrador corregido', 'descripcion' => 'Descripción completa', 'objetivos' => 'Objetivos revisados'])->assertSessionHasNoErrors()->assertRedirect();
         self::assertSame('borrador', $curso->fresh()->estado);
         $this->post($this->cursoUrl($curso, '/publicar'))->assertSessionHasNoErrors()->assertRedirect();
@@ -47,6 +47,7 @@ class GestionOfertaEdicionTest extends ServiceTestCase
         self::assertSame('informacion_general', $auditoria->detalles_json['alcance']);
         self::assertSame($curso->titulo, $auditoria->detalles_json['anterior']['titulo']);
         self::assertSame('Hardware: introducción', $auditoria->detalles_json['nuevo']['titulo']);
+        self::assertSame($this->institucion->id, $auditoria->detalles_json['nuevo']['institucion_id']);
     }
 
     public function test_publicado_rechaza_campos_estructurales_y_estado_sin_escritura_parcial(): void

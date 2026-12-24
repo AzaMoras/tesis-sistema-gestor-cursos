@@ -127,7 +127,7 @@ function probar(array $entorno): void
     comprobar(Artisan::call('migrate', ['--force' => true]) === 0, 'Fallaron las migraciones en la base desechable.');
     $institucion = Institucion::forceCreate(['nombre' => 'Prueba aislada', 'slug' => 'prueba-issue-39', 'estado' => 'activa']);
     $categoria = CategoriaCurso::forceCreate(['institucion_id' => $institucion->id, 'nombre' => 'Prueba', 'slug' => 'prueba']);
-    $curso = Curso::forceCreate(['institucion_id' => $institucion->id, 'categoria_id' => $categoria->id,
+    $curso = Curso::forceCreate(['categoria_id' => $categoria->id,
         'titulo' => 'Prueba', 'descripcion' => 'Prueba', 'estado' => 'publicado']);
     $edicion = Edicion::forceCreate(['curso_id' => $curso->id, 'clave' => 'E-39', 'fecha_inicio' => today(),
         'fecha_fin' => today()->addMonth(), 'estado' => 'abierta', 'precio' => '0.00', 'moneda' => 'MXN', 'modalidad' => 'autogestionado']);

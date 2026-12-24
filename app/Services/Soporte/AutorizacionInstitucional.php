@@ -110,16 +110,16 @@ final class AutorizacionInstitucional
             throw new LogicException('Los bloqueos requieren una transacción.');
         }
 
-        $referencia = Grupo::query()->whereHas('edicion.curso', fn ($query) => $query->where('institucion_id', $institucionId))
+        $referencia = Grupo::query()->whereHas('edicion.curso', fn ($query) => $query->deInstitucion($institucionId))
             ->findOrFail($grupoId);
-        $edicion = Edicion::query()->whereHas('curso', fn ($query) => $query->where('institucion_id', $institucionId))
+        $edicion = Edicion::query()->whereHas('curso', fn ($query) => $query->deInstitucion($institucionId))
             ->when($bloquear, fn ($query) => $query->lockForUpdate())->findOrFail($referencia->edicion_id);
         $grupo = Grupo::query()->where('edicion_id', $edicion->getKey())
             ->when($bloquear, fn ($query) => $query->lockForUpdate())->findOrFail($grupoId);
-        $curso = Curso::query()->where('institucion_id', $institucionId)
+        $curso = Curso::query()->deInstitucion($institucionId)
             ->when($bloquear, fn ($query) => $query->sharedLock())->findOrFail($edicion->curso_id);
 
-        // Las FK no garantizan que la categoría pertenezca a la misma institución.
+        // Confirma la pertenencia con una lectura actual y conserva el bloqueo durante la operación.
         $categoria = $curso->categoria()->where('institucion_id', $institucionId)
             ->when($bloquear, fn ($query) => $query->sharedLock())->first();
         if (! $categoria) {
@@ -136,7 +136,7 @@ final class AutorizacionInstitucional
     public function inscripcion(int $institucionId, int $inscripcionId, bool $bloquear = false): Inscripcion
     {
         $referencia = Inscripcion::query()
-            ->whereHas('grupo.edicion.curso', fn ($query) => $query->where('institucion_id', $institucionId))
+            ->whereHas('grupo.edicion.curso', fn ($query) => $query->deInstitucion($institucionId))
             ->findOrFail($inscripcionId);
         $grupo = $this->grupo($institucionId, $referencia->grupo_id, $bloquear);
         $inscripcion = Inscripcion::query()->where('grupo_id', $grupo->getKey())

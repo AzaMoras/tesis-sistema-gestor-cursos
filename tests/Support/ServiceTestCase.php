@@ -82,7 +82,7 @@ abstract class ServiceTestCase extends TestCase
     {
         $institution ??= $this->institucion;
         $category = $this->record(CategoriaCurso::class, ['institucion_id' => $institution->id, 'nombre' => 'Categoría', 'slug' => (string) Str::uuid()]);
-        $course = $this->record(Curso::class, ['institucion_id' => $institution->id, 'categoria_id' => $category->id, 'titulo' => 'Curso', 'descripcion' => 'Descripción', 'estado' => 'publicado']);
+        $course = $this->record(Curso::class, ['categoria_id' => $category->id, 'titulo' => 'Curso', 'descripcion' => 'Descripción', 'estado' => 'publicado']);
         $edition = $this->record(Edicion::class, [
             'curso_id' => $course->id, 'clave' => (string) Str::uuid(), 'fecha_inicio' => today()->addDay(),
             'fecha_fin' => today()->addMonth(), 'cierre_inscripciones_at' => now()->addDay(), 'estado' => 'abierta', 'precio' => '0.00', 'moneda' => 'MXN',

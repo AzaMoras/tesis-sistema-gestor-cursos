@@ -2,13 +2,11 @@
 
 namespace Tests\Feature\Services;
 
-use App\Models\CategoriaCurso;
 use App\Models\User;
 use App\Services\Soporte\AutorizacionInstitucional;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use LogicException;
 use Tests\Support\ServiceTestCase;
 
@@ -64,11 +62,12 @@ class AutorizacionInstitucionalTest extends ServiceTestCase
         $this->rejects(fn () => $this->app->make(AutorizacionInstitucional::class)->participante($this->otraInstitucion->id, $this->participante->id), AuthorizationException::class);
     }
 
-    public function test_group_category_cannot_belong_to_another_institution(): void
+    public function test_group_is_scoped_to_the_institution_of_its_category(): void
     {
-        $category = $this->record(CategoriaCurso::class, ['institucion_id' => $this->otraInstitucion->id, 'nombre' => 'Ajena', 'slug' => (string) Str::uuid()]);
-        $this->grupo->edicion->curso->forceFill(['categoria_id' => $category->id])->save();
-        $this->rejects(fn () => $this->app->make(AutorizacionInstitucional::class)->grupo($this->institucion->id, $this->grupo->id), AuthorizationException::class);
+        $grupoAjeno = $this->group($this->otraInstitucion);
+        $access = $this->app->make(AutorizacionInstitucional::class);
+        $this->rejects(fn () => $access->grupo($this->institucion->id, $grupoAjeno->id), ModelNotFoundException::class);
+        self::assertSame($grupoAjeno->id, $access->grupo($this->otraInstitucion->id, $grupoAjeno->id)->id);
     }
 
     public function test_group_and_enrollment_are_scoped_and_locked_within_a_transaction(): void

@@ -21,8 +21,8 @@ class MisCursosController extends Controller
             ->with([
                 'grupo' => fn ($q) => $q->withTrashed()->select(['id', 'edicion_id', 'codigo']),
                 'grupo.edicion' => fn ($q) => $q->withTrashed()->select(['id', 'curso_id', 'clave', 'modalidad']),
-                'grupo.edicion.curso' => fn ($q) => $q->withTrashed()->select(['id', 'institucion_id', 'titulo']),
-                'grupo.edicion.curso.institucion' => fn ($q) => $q->withTrashed()->select(['id', 'nombre']),
+                'grupo.edicion.curso' => fn ($q) => $q->withTrashed()->select(['id', 'categoria_id', 'titulo']),
+                'grupo.edicion.curso.institucion' => fn ($q) => $q->withTrashed()->select(['instituciones.id', 'instituciones.nombre']),
             ])->orderByDesc('id')->paginate(12);
         $publicos = $catalogo->cursos()->whereIn('id', $registros->getCollection()
             ->map(fn ($registro) => $registro->grupo?->edicion?->curso_id)->filter())->pluck('id');
