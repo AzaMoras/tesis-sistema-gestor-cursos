@@ -30,6 +30,7 @@ function comprobar(bool $condicion, string $mensaje): void
 
 const CLAVE_PRUEBA = 'ClaveAislada!5726';
 const MIGRACION = '2026_12_15_000001_add_invitaciones_cuenta.php';
+const MIGRACION_DESTINATARIO = '2026_12_23_000003_normalizar_destinatario_invitaciones.php';
 
 comprobar(getenv('APP_ENV') === 'testing' && ! is_file(dirname(__DIR__, 2).'/bootstrap/cache/config.php'), 'Falta el entorno de ensayo aislado.');
 comprobar(getenv('ISSUE57_DB_PASSWORD') !== false && getenv('ISSUE57_APP_KEY') !== false, 'Faltan las credenciales efímeras del ensayo.');
@@ -203,19 +204,21 @@ function ensayar(): void
 {
     comprobar(Schema::getTables(config('database.connections.mariadb.database')) === [], 'El ensayo requiere una base recién creada y vacía.');
     $rutas = glob(database_path('migrations/*.php'));
-    $rutasPrevias = array_values(array_filter($rutas, fn (string $ruta) => basename($ruta) !== MIGRACION));
+    $rutasPrevias = array_values(array_filter($rutas, fn (string $ruta) => ! in_array(basename($ruta), [MIGRACION, MIGRACION_DESTINATARIO], true)));
     comprobar(Artisan::call('migrate', ['--path' => $rutasPrevias, '--realpath' => true]) === 0, 'Fallaron las migraciones previas.');
     $cantidad = DB::table('migrations')->count();
     comprobar($cantidad === count($rutasPrevias), 'Faltan migraciones previas.');
     $anterior = User::forceCreate(['name' => 'Cuenta preexistente', 'email' => 'anterior@example.test', 'password' => CLAVE_PRUEBA, 'estado_cuenta' => 'activa']);
     $tokenAnterior = Password::broker('users')->createToken($anterior);
-    comprobar(Artisan::call('migrate') === 0, 'Falló la migración aditiva.');
+    comprobar(Artisan::call('migrate', ['--path' => 'database/migrations/'.MIGRACION]) === 0, 'Falló la migración aditiva.');
     comprobar(DB::table('migrations')->count() === $cantidad + 1 && ! $anterior->fresh()->activacion_pendiente
         && $anterior->fresh()->password === $anterior->password && $anterior->fresh()->estado_cuenta === 'activa'
         && Password::broker('users')->tokenExists($anterior, $tokenAnterior), 'La migración alteró la cuenta o su recuperación.');
     DB::table('users')->where('id', $anterior->id)->update(['email' => 'luego@example.test']);
     comprobar(! Password::broker('users')->tokenExists($anterior, $tokenAnterior), 'El trigger previo dejó de invalidar recuperación.');
     echo 'Migracion aditiva sobre '.$cantidad." migraciones y trigger de recuperacion OK\n";
+    comprobar(Artisan::call('migrate', ['--path' => 'database/migrations/'.MIGRACION_DESTINATARIO]) === 0,
+        'Falló la normalización de destinatarios.');
 
     $institucion = Institucion::forceCreate(['nombre' => 'Institución de ensayo', 'slug' => 'issue57', 'estado' => 'activa']);
     $admin = User::forceCreate(['name' => 'Administrador de ensayo', 'email' => 'admin@example.test', 'password' => CLAVE_PRUEBA, 'estado_cuenta' => 'activa']);
