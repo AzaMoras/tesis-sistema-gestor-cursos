@@ -17,13 +17,13 @@
     <ul class="gestion-lista">
         @forelse ($actividades as $actividad)
             <li class="gestion-registro">
-                <h2>{{ $actividad->titulo }}</h2>
+                <h2>{{ $actividad->versionPublicada?->titulo ?? $actividad->titulo }}</h2>
                 <p>{{ $actividad->modulo?->titulo }} · {{ \App\Services\ActividadesAcademicas::TIPOS[$actividad->tipo] ?? $actividad->tipo }} · {{ $actividad->estado === 'borrador_academico' ? 'Borrador' : ucfirst($actividad->estado) }}</p>
                 @if ($califica)
                     <a href="{{ route('academico.entregas', [$institucion, $grupo->id, $actividad->id]) }}">Ver entregas</a>
                 @endif
-                @if ($gestiona && $actividad->estado === 'borrador_academico')
-                    <a href="{{ route('academico.actividades', [$institucion, $grupo->id, 'editar' => $actividad->id]) }}#editar-actividad">Editar borrador</a>
+                @if ($gestiona && $actividad->estado !== 'archivada')
+                    <a href="{{ route('academico.actividades', [$institucion, $grupo->id, 'editar' => $actividad->id]) }}#editar-actividad">{{ $actividad->estado === 'publicada' ? 'Preparar nueva versión' : 'Editar borrador' }}</a>
                 @endif
                 @if ($gestiona && $actividad->estado !== 'archivada')
                     @php($publicar = $actividad->estado === 'borrador_academico')
@@ -39,21 +39,29 @@
     </ul>
     {{ $actividades->links() }}
     @if ($gestiona)
-        @php($configuracion = $borrador?->configuracion_json ?? [])
+        @php($publicada = $borrador?->estado === 'publicada')
+        @php($version = $publicada ? $borrador->versionPublicada : $borrador?->versionBorrador)
+        @php($configuracion = $version?->datosFormulario() ?? $borrador?->configuracion_json ?? [])
         <section id="editar-actividad" aria-labelledby="titulo-editar-actividad">
-            <h2 id="titulo-editar-actividad">{{ $borrador ? 'Editar borrador' : 'Crear actividad' }}</h2>
+            <h2 id="titulo-editar-actividad">{{ $publicada ? 'Nueva versión' : ($borrador ? 'Editar borrador' : 'Crear actividad') }}</h2>
             <form class="auth-form" method="POST" action="{{ $borrador ? route('academico.actividades.editar', [$institucion, $grupo->id, $borrador->id]) : route('academico.actividades.crear', [$institucion, $grupo->id]) }}">
                 @csrf
                 @if ($borrador) @method('PUT') @endif
+                @if ($publicada)
+                    <input type="hidden" name="version_base" value="{{ $version?->id ?? 0 }}">
+                    <input type="hidden" name="modulo_id" value="{{ $borrador->modulo_id }}">
+                    <input type="hidden" name="tipo" value="{{ $borrador->tipo }}">
+                    <input type="hidden" name="obligatoria" value="{{ (int) $borrador->esObligatoria() }}">
+                @endif
                 <label for="modulo_id">Módulo</label>
-                <select id="modulo_id" name="modulo_id" required>
+                <select id="modulo_id" name="modulo_id" required @disabled($publicada)>
                     @foreach ($grupo->edicion->curso->modulos()->orderBy('orden')->get() as $modulo)
                         <option value="{{ $modulo->id }}" @selected(old('modulo_id', $borrador?->modulo_id) == $modulo->id)>{{ $modulo->titulo }}</option>
                     @endforeach
                 </select>
-                <label for="titulo">Título</label><input id="titulo" name="titulo" value="{{ old('titulo', $borrador?->titulo) }}" maxlength="180" required>
+                <label for="titulo">Título</label><input id="titulo" name="titulo" value="{{ old('titulo', $version?->titulo ?? $borrador?->titulo) }}" maxlength="180" required>
                 <label for="tipo">Tipo</label>
-                <select id="tipo" name="tipo">
+                <select id="tipo" name="tipo" @disabled($publicada)>
                     @foreach (\App\Services\ActividadesAcademicas::TIPOS as $clave => $etiqueta)
                         <option value="{{ $clave }}" @selected(old('tipo', $borrador?->tipo) === $clave)>{{ $etiqueta }}</option>
                     @endforeach
@@ -68,7 +76,7 @@
                 </select>
                 <details @if (old('formato', $configuracion['formato'] ?? '') === 'cuestionario') open @endif>
                     <summary>Configurar preguntas para un cuestionario</summary>
-                    @for ($indice = 0; $indice < 5; $indice++)
+                    @for ($indice = 0; $indice < min(10, max(5, count($configuracion['preguntas'] ?? []))); $indice++)
                         <fieldset>
                             <legend>Pregunta {{ $indice + 1 }}</legend>
                             @foreach (['enunciado' => 'Enunciado', 'a' => 'Opción A', 'b' => 'Opción B', 'c' => 'Opción C'] as $campo => $etiqueta)
@@ -85,11 +93,11 @@
                         </fieldset>
                     @endfor
                 </details>
-                <label for="intentos">Intentos evaluables (máximo 3)</label><input id="intentos" name="intentos" type="number" min="1" max="3" value="{{ old('intentos', min(3, $borrador?->intentos_maximos ?? 3)) }}">
+                <label for="intentos">Intentos evaluables (máximo 3)</label><input id="intentos" name="intentos" type="number" min="1" max="3" value="{{ old('intentos', min(3, $version?->intentos_maximos ?? $borrador?->intentos_maximos ?? 3)) }}">
                 <label for="minutos">Minutos por intento de evaluación final</label><input id="minutos" name="minutos" type="number" min="1" max="180" value="{{ old('minutos', $configuracion['minutos'] ?? 30) }}">
-                <label for="plazo_dias">Plazo opcional en días desde la activación</label><input id="plazo_dias" name="plazo_dias" type="number" min="1" max="365" value="{{ old('plazo_dias', $borrador?->plazo_dias) }}">
-                <label><input type="checkbox" name="obligatoria" value="1" @checked(old('obligatoria', $configuracion['obligatoria'] ?? false))> Actividad obligatoria para acreditar el módulo</label>
-                <button class="btn btn-primary" type="submit">Guardar borrador</button>
+                <label for="plazo_dias">Plazo opcional en días desde la activación</label><input id="plazo_dias" name="plazo_dias" type="number" min="1" max="365" value="{{ old('plazo_dias', $version ? $version->plazo_dias : $borrador?->plazo_dias) }}">
+                <label><input type="checkbox" name="obligatoria" value="1" @checked(old('obligatoria', $configuracion['obligatoria'] ?? false)) @disabled($publicada)> Actividad obligatoria para acreditar el módulo</label>
+                <button class="btn btn-primary" type="submit">{{ $publicada ? 'Publicar nueva versión' : 'Guardar borrador' }}</button>
             </form>
         </section>
     @endif

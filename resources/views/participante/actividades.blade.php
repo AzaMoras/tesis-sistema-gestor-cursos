@@ -28,44 +28,48 @@
     @endif
     @forelse ($actividades as $actividad)
         <article class="aula-modulo">
-            <h2>{{ $actividad->titulo }}</h2>
-            <p>{{ $actividad->modulo?->titulo }} · {{ \App\Services\ActividadesAcademicas::TIPOS[$actividad->tipo] ?? $actividad->tipo }}</p>
-            @php($configuracion = $actividad->configuracion_json)
             @php($historial = $entregas->get($actividad->id, collect()))
             @php($final = $actividad->tipo === 'final')
             @php($ultimo = $historial->first())
-            @php($abierto = $ultimo?->estado === 'en_curso' && isset($ultimo->respuestas_json['limite']) && now()->lt(\Carbon\CarbonImmutable::parse($ultimo->respuestas_json['limite'])))
-            @if ($vigente && $actividad->estado === 'publicada')
+            @php($abierto = $ultimo?->intentoAbierto())
+            @php($version = $abierto ? $ultimo->versionActividad : $actividad->versionPublicada)
+            @php($configuracion = $actividad->configuracion_json ?? [])
+            @php($formato = $version?->formato ?? $configuracion['formato'] ?? null)
+            @php($plazo = $version ? $version->plazo_dias : $actividad->plazo_dias)
+            <h2>{{ $version?->titulo ?? $actividad->titulo }}</h2>
+            <p>{{ $actividad->modulo?->titulo }} · {{ \App\Services\ActividadesAcademicas::TIPOS[$actividad->tipo] ?? $actividad->tipo }}</p>
+            @if ($vigente && ($abierto || $actividad->estado === 'publicada') && $formato)
                 @if (! $final || $abierto)
-                    <p>{{ $configuracion['instrucciones'] }}</p>
-                    @if ($configuracion['criterios'] ?? null) <p>{{ $configuracion['criterios'] }}</p> @endif
+                    <p>{{ $version ? $version->instrucciones : ($configuracion['instrucciones'] ?? '') }}</p>
+                    @if ($criterios = $version ? $version->criterios : ($configuracion['criterios'] ?? null)) <p>{{ $criterios }}</p> @endif
                 @endif
-                @if ($actividad->plazo_dias) <p>Plazo de {{ $actividad->plazo_dias }} días desde la activación.</p> @endif
-                @if ($final && ! $abierto)
+                @if ($plazo) <p>Plazo de {{ $plazo }} días desde la activación.</p> @endif
+                @if (! $abierto && ($final || $historial->count() < ($version?->intentos_maximos ?? $actividad->intentos_maximos)))
                     <form method="POST" action="{{ route('aula.actividades.iniciar', [$inscripcion->id, $actividad->id]) }}">
                         @csrf
-                        <p>{{ $configuracion['minutos'] ?? 30 }} minutos a partir del inicio.</p>
+                        @if ($final)<p>{{ $version?->minutos ?? $configuracion['minutos'] ?? 30 }} minutos a partir del inicio.</p>@endif
                         <button class="btn btn-outline" type="submit">Iniciar intento</button>
                     </form>
                 @endif
-                @if ($final ? $abierto : $historial->count() < $actividad->intentos_maximos)
+                @if ($abierto)
                     <form method="POST" enctype="multipart/form-data" class="auth-form" action="{{ route('aula.actividades.entregar', [$inscripcion->id, $actividad->id]) }}">
                         @csrf
-                        @if ($final)<p>Hora límite: {{ \Carbon\CarbonImmutable::parse($ultimo->respuestas_json['limite'])->setTimezone(config('app.timezone'))->format('d/m/Y H:i T') }}</p>@endif
-                        @if ($configuracion['formato'] === 'archivo')
+                        <input type="hidden" name="intento_id" value="{{ $ultimo->id }}">
+                        @if ($limite = $ultimo->limiteIntento())<p>Hora límite: {{ $limite->setTimezone(config('app.timezone'))->format('d/m/Y H:i T') }}</p>@endif
+                        @if ($formato === 'archivo')
                             <label for="evidencia-{{ $actividad->id }}">Adjuntar PDF, JPG o PNG de hasta 5 MB</label>
                             <input id="evidencia-{{ $actividad->id }}" type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" required>
-                        @elseif ($configuracion['formato'] === 'cuestionario')
-                            @foreach ($configuracion['preguntas'] as $indice => $pregunta)
+                        @elseif ($formato === 'cuestionario')
+                            @foreach ($version?->preguntas() ?? ($configuracion['preguntas'] ?? []) as $indice => $pregunta)
                                 <fieldset>
                                     <legend>{{ $pregunta['enunciado'] }}</legend>
-                                    @foreach ([1 => 'a', 2 => 'b', 3 => 'c'] as $opcion => $clave)
-                                        <label><input type="radio" name="opciones[{{ $indice }}]" value="{{ $opcion }}" required> {{ $pregunta[$clave] }}</label>
+                                    @foreach ($pregunta['opciones'] ?? [1 => $pregunta['a'], 2 => $pregunta['b'], 3 => $pregunta['c']] as $opcion => $texto)
+                                        <label><input type="radio" name="opciones[{{ $indice }}]" value="{{ $opcion }}" required> {{ $texto }}</label>
                                     @endforeach
                                 </fieldset>
                             @endforeach
                         @else
-                            <label for="respuesta-{{ $actividad->id }}">{{ $configuracion['formato'] === 'enlace' ? 'Enlace HTTPS' : 'Tu respuesta' }}</label>
+                            <label for="respuesta-{{ $actividad->id }}">{{ $formato === 'enlace' ? 'Enlace HTTPS' : 'Tu respuesta' }}</label>
                             <textarea id="respuesta-{{ $actividad->id }}" name="respuesta" maxlength="20000" required></textarea>
                         @endif
                         <button class="btn btn-primary" type="submit">Enviar entrega</button>
@@ -74,7 +78,7 @@
             @endif
             <ul>
                 @foreach ($historial as $entrega)
-                    <li>Intento {{ $entrega->numero_intento }} · {{ $entrega->evaluacion ? $entrega->evaluacion->calificacion.' de 100' : match ($entrega->estado) {
+                    <li>Intento {{ $entrega->numero_intento }} · {{ $entrega->evaluacion ? $entrega->evaluacion->calificacion.' de '.(float) ($entrega->versionActividad?->puntaje_maximo ?? 100) : match ($entrega->estado) {
                         'en_curso' => $abierto ? 'En curso' : 'Plazo agotado',
                         'vencida' => 'Vencido',
                         default => 'Pendiente de revisión',

@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Actividad;
 use App\Models\Constancia;
+use App\Models\Entrega;
+use App\Models\Grupo;
 use App\Models\Inscripcion;
 use App\Models\User;
 use App\Notifications\AvisoAcademico;
@@ -97,7 +100,7 @@ final class ConstanciaService
         $edicion = $grupo->edicion;
         $actividades = $edicion->curso->modulos()->where('obligatorio', true)->orderBy('orden')
             ->with(['actividades' => fn ($consulta) => $consulta->where('estado', 'publicada')
-                ->deCurso($edicion->curso_id)->where('grupo_id', $grupo->id)])
+                ->deCurso($edicion->curso_id)->where('grupo_id', $grupo->id)->with('versionPublicada')])
             ->get();
         $configurado = $actividades->contains(fn ($modulo) => $modulo->actividades->isNotEmpty());
         $resultados = $inscripcion->entregas()->where('estado', 'enviada')
@@ -106,17 +109,7 @@ final class ConstanciaService
         $minimo = $edicion->calificacion_minima;
         $modulos = [];
         foreach ($actividades as $modulo) {
-            $finales = $modulo->actividades->where('tipo', 'final');
-            $final = $finales->count() === 1 ? $finales->first() : null;
-            $calificacion = $final ? $this->mejorCalificacion($resultados->get($final->id, collect()), $inscripcion) : null;
-            $obligatorias = $modulo->actividades->filter(fn ($act) => $act->tipo !== 'final' && ($act->configuracion_json['obligatoria'] ?? false));
-            $acreditado = $minimo !== null && $calificacion !== null && $calificacion >= $minimo
-                && $obligatorias->every(function ($act) use ($resultados, $inscripcion, $minimo): bool {
-                    $mejor = $this->mejorCalificacion($resultados->get($act->id, collect()), $inscripcion);
-
-                    return $mejor !== null && $mejor >= $minimo;
-                });
-            $modulos[] = ['titulo' => $modulo->titulo, 'calificacion' => $calificacion, 'acreditado' => $acreditado];
+            $modulos[] = ['titulo' => $modulo->titulo] + $this->resultadoModulo($modulo->actividades, $resultados, $inscripcion, $minimo);
         }
         $completo = $modulos !== [] && collect($modulos)->every('acreditado', true);
         $motivos = [];
@@ -147,6 +140,55 @@ final class ConstanciaService
             'calificacion_final' => $calificacion === null ? null : round($calificacion, 2),
             'porcentaje_asistencia' => $asistencia === null ? null : round($asistencia, 2),
         ];
+    }
+
+    /** La publicación mantiene bloqueados el grupo y la edición mientras comprueba el historial vigente. */
+    public function publicacionRetiraAcreditacion(Grupo $grupo, Actividad $nueva): bool
+    {
+        $minimo = $grupo->edicion->calificacion_minima;
+        $modulo = $grupo->edicion->curso->modulos()->where('obligatorio', true)->sharedLock()->find($nueva->modulo_id);
+        if ($minimo === null || ! $modulo) {
+            return false;
+        }
+        $actividades = $modulo->actividades()->deCurso($grupo->edicion->curso_id)->where('grupo_id', $grupo->id)
+            ->where('estado', 'publicada')->with(['versionPublicada' => fn ($consulta) => $consulta->sharedLock()])->sharedLock()->get();
+        if ($actividades->where('tipo', 'final')->count() !== 1) {
+            return false;
+        }
+        $entregas = Entrega::query()->join('inscripciones', 'inscripciones.id', '=', 'entregas.inscripcion_id')
+            ->where('inscripciones.grupo_id', $grupo->id)->where('entregas.estado', 'enviada')
+            ->whereIn('entregas.actividad_id', [...$actividades->modelKeys(), $nueva->id])
+            ->with([
+                'inscripcion' => fn ($consulta) => $consulta->sharedLock(),
+                'evaluacion' => fn ($consulta) => $consulta->sharedLock(),
+            ])->sharedLock()->get(['entregas.*'])->groupBy('inscripcion_id');
+
+        return $entregas->contains(function ($intentos) use ($actividades, $nueva, $minimo): bool {
+            $inscripcion = $intentos->first()->inscripcion;
+            $resultados = $intentos->groupBy('actividad_id');
+            if (! $this->resultadoModulo($actividades, $resultados, $inscripcion, $minimo)['acreditado']) {
+                return false;
+            }
+            $calificacion = $this->mejorCalificacion($resultados->get($nueva->id, collect()), $inscripcion);
+
+            return $calificacion === null || $calificacion < $minimo;
+        });
+    }
+
+    private function resultadoModulo(Collection $actividades, Collection $resultados, Inscripcion $inscripcion, ?string $minimo): array
+    {
+        $finales = $actividades->where('tipo', 'final');
+        $final = $finales->count() === 1 ? $finales->first() : null;
+        $calificacion = $final ? $this->mejorCalificacion($resultados->get($final->id, collect()), $inscripcion) : null;
+        $obligatorias = $actividades->filter(fn ($actividad) => $actividad->tipo !== 'final' && $actividad->esObligatoria());
+        $acreditado = $minimo !== null && $calificacion !== null && $calificacion >= $minimo
+            && $obligatorias->every(function ($actividad) use ($resultados, $inscripcion, $minimo): bool {
+                $mejor = $this->mejorCalificacion($resultados->get($actividad->id, collect()), $inscripcion);
+
+                return $mejor !== null && $mejor >= $minimo;
+            });
+
+        return compact('calificacion', 'acreditado');
     }
 
     private function mejorCalificacion(Collection $entregas, Inscripcion $inscripcion): ?float
