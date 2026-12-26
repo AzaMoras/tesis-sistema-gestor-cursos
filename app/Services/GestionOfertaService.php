@@ -7,6 +7,8 @@ use App\Models\Curso;
 use App\Models\Edicion;
 use App\Models\Grupo;
 use App\Models\Institucion;
+use App\Models\ListaEspera;
+use App\Models\Sesion;
 use App\Models\User;
 use App\Services\Soporte\AuditoriaService;
 use App\Services\Soporte\AutorizacionInstitucional;
@@ -108,17 +110,20 @@ class GestionOfertaService
 
         return DB::transaction(function () use ($actor, $institucion, $tipo, $id, $datos) {
             // Serializa las escrituras de esta gestión y las comprobaciones de unicidad.
-            $this->acceso->institucion($institucion)->newQuery()->whereKey($institucion)->lockForUpdate()->firstOrFail();
+            Institucion::query()->where('estado', 'activa')->lockForUpdate()->findOrFail($institucion);
             $this->autorizar($actor, $institucion);
             $registro = $id ? $this->consulta($tipo, $institucion)->lockForUpdate()->findOrFail($id) : new (self::TIPOS[$tipo]);
             if ($id && array_key_exists('estado', $datos)) {
-                $this->error('estado', 'El estado se modifica únicamente mediante la acción de publicación correspondiente.');
+                $this->error('estado', 'Usa la acción de publicación o desactivación correspondiente para cambiar el estado.');
             }
             if ($id && ! $this->editable($tipo, $registro)) {
                 $this->error('estado', 'Este registro está protegido por su estado o por sus relaciones operativas.');
             }
             $camposCurso = null;
             if ($id && $tipo === 'cursos') {
+                if ($registro->categoria->estado === 'inactiva') {
+                    $this->error('categoria_id', 'La categoría está inactiva.');
+                }
                 $publicado = $registro->estado === config('operacion.publicacion.cursos');
                 $permitidos = ['titulo', 'descripcion', 'objetivos', 'categoria_id', '_token', '_method'];
                 foreach (array_diff(array_keys($datos), $permitidos) as $campo) {
@@ -248,10 +253,12 @@ class GestionOfertaService
             }
             $valores = $this->validarFechasEdicion($valores, $original instanceof Edicion && $original->exists ? $original : null, $abrir);
         }
-        if ($tipo === 'ediciones' && ! $this->consulta('cursos', $institucion)->whereKey($valores['curso_id'])->exists()) {
+        if ($tipo === 'ediciones' && ! $this->consulta('cursos', $institucion)
+            ->where('estado', '!=', 'inactiva')->whereKey($valores['curso_id'])->exists()) {
             $this->error('curso_id', 'El curso no está disponible en esta institución.');
         }
-        if ($tipo === 'grupos' && ! $this->consulta('ediciones', $institucion)->whereKey($valores['edicion_id'])->exists()) {
+        if ($tipo === 'grupos' && ! $this->consulta('ediciones', $institucion)
+            ->where('estado', '!=', 'inactiva')->whereKey($valores['edicion_id'])->exists()) {
             $this->error('edicion_id', 'La edición no está disponible en esta institución.');
         }
 
@@ -323,7 +330,7 @@ class GestionOfertaService
         $this->autorizar($actor, $institucion);
         abort_unless(in_array($tipo, ['cursos', 'ediciones', 'grupos'], true), 404);
         DB::transaction(function () use ($actor, $institucion, $tipo, $id) {
-            $this->acceso->institucion($institucion)->newQuery()->whereKey($institucion)->lockForUpdate()->firstOrFail();
+            Institucion::query()->where('estado', 'activa')->lockForUpdate()->findOrFail($institucion);
             $this->autorizar($actor, $institucion);
             $registro = $this->consulta($tipo, $institucion)->lockForUpdate()->findOrFail($id);
             if ($registro->estado !== 'borrador') {
@@ -351,6 +358,78 @@ class GestionOfertaService
             $registro->save();
             $this->auditoria->registrar($actor, $institucion, $tipo.'.publicar', $registro, ['anterior' => $anterior, 'nuevo' => $registro->estado]);
         }, 3);
+    }
+
+    public function estadoDesactivable(string $tipo, Model $registro): bool
+    {
+        $operativo = $tipo === 'categorias' ? 'activa' : config('operacion.publicacion.'.$tipo);
+
+        return $registro->estado === 'borrador' || $registro->estado === $operativo;
+    }
+
+    public function desactivar(User $actor, int $institucion, string $tipo, int $id, string $motivo): void
+    {
+        $this->autorizar($actor, $institucion);
+        abort_unless(isset(self::TIPOS[$tipo]), 404);
+        $motivo = trim($motivo);
+        Validator::make(['motivo' => $motivo], ['motivo' => ['required', 'string', 'max:4000']])->validate();
+
+        DB::transaction(function () use ($actor, $institucion, $tipo, $id, $motivo) {
+            Institucion::query()->where('estado', 'activa')->lockForUpdate()->findOrFail($institucion);
+            $this->autorizar($actor, $institucion);
+
+            // Mantiene el orden de grupo(): edición, grupo, curso y categoría.
+            $descendientes = match ($tipo) {
+                'categorias' => $this->consulta('cursos', $institucion)->where('categoria_id', $id),
+                'cursos' => $this->consulta('ediciones', $institucion)->where('curso_id', $id),
+                default => null,
+            };
+            $descendiente = $descendientes?->where('estado', '!=', 'inactiva')->lockForUpdate()->first(['id']);
+            $registro = $tipo === 'grupos'
+                ? $this->acceso->grupo($institucion, $id, true)
+                : $this->consulta($tipo, $institucion)->lockForUpdate()->findOrFail($id);
+            if (! $this->estadoDesactivable($tipo, $registro)) {
+                $this->error('estado', 'El estado actual no permite desactivar este registro.');
+            }
+            if ($tipo === 'ediciones') {
+                $descendiente = $registro->grupos()->where('estado', '!=', 'inactiva')->lockForUpdate()->first(['id']);
+            }
+            if ($descendiente) {
+                $this->error('estado', 'Desactiva primero todos los registros dependientes, incluidos los borradores.');
+            }
+            if ($tipo === 'grupos') {
+                $this->comprobarCompromisosDelGrupo($registro);
+            }
+
+            $anterior = $registro->estado;
+            $registro->estado = 'inactiva';
+            $registro->save();
+            $this->auditoria->registrar($actor, $institucion, $tipo.'.desactivar', $registro, [
+                'anterior' => $anterior, 'nuevo' => $registro->estado, 'motivo' => $motivo,
+            ]);
+        }, 3);
+    }
+
+    private function comprobarCompromisosDelGrupo(Grupo $grupo): void
+    {
+        app(ListaEsperaService::class)->procesar($grupo, ofrecer: false);
+
+        if ($grupo->inscripciones()->where('estado', 'pendiente_pago')->where('reserva_vence_at', '>', now())
+            ->lockForUpdate()->first(['id'])) {
+            $this->error('estado', 'El grupo tiene una reserva de pago vigente.');
+        }
+        if ($grupo->listaEspera()->whereIn('estado', [ListaEspera::ESPERANDO, ListaEspera::OFRECIDA])
+            ->lockForUpdate()->first(['id'])) {
+            $this->error('estado', 'El grupo tiene solicitudes activas en la lista de espera.');
+        }
+        if ($grupo->sesiones()->where('estado', 'programada')->lockForUpdate()->first(['id'])) {
+            $this->error('estado', 'Marca las sesiones programadas como realizadas o cancélalas antes de desactivar el grupo.');
+        }
+        if ($grupo->edicion->modalidad === 'acompanada' && $grupo->edicion->fecha_fin !== null
+            && $grupo->edicion->fecha_fin->toDateString() >= today(Sesion::ZONA_HORARIA)->toDateString()
+            && $grupo->inscripciones()->where('estado', 'confirmada')->lockForUpdate()->first(['id'])) {
+            $this->error('estado', 'El grupo tiene inscripciones confirmadas y su edición acompañada aún no termina.');
+        }
     }
 
     public function datosDe(string $tipo, Model $registro): array

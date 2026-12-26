@@ -369,6 +369,12 @@ final class InscripcionService
         }
     }
 
+    public function plazoConcluido(Grupo $grupo): bool
+    {
+        return $grupo->edicion->cierre_inscripciones_at?->lte(now())
+            || $grupo->edicion->fecha_fin?->lt(today());
+    }
+
     private function exigirApertura(Grupo $grupo, bool $nuevaInscripcion = true): void
     {
         foreach (['curso' => $grupo->edicion->curso, 'edicion' => $grupo->edicion, 'grupo' => $grupo] as $tipo => $registro) {
@@ -383,7 +389,7 @@ final class InscripcionService
             || $grupo->edicion->fecha_inicio->gt($grupo->edicion->fecha_fin) || $grupo->edicion->fecha_fin->lt(today())) {
             throw ValidationException::withMessages(['edicion' => 'Las fechas de la edición no permiten esta operación.']);
         }
-        if ($nuevaInscripcion && $grupo->edicion->cierre_inscripciones_at?->lte(now())) {
+        if ($nuevaInscripcion && $this->plazoConcluido($grupo)) {
             throw ValidationException::withMessages(['edicion' => 'El plazo de inscripción ya cerró.']);
         }
     }

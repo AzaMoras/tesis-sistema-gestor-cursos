@@ -84,7 +84,7 @@ final class ListaEsperaService
     }
 
     /** Se invoca manteniendo el bloqueo compartido por inscripciones, cancelaciones y pagos. */
-    public function procesar(Grupo $grupo): void
+    public function procesar(Grupo $grupo, bool $ofrecer = true): void
     {
         $institucion = $grupo->edicion->curso->institucion_id;
         foreach ($grupo->listaEspera()->where('estado', ListaEspera::OFRECIDA)->where('oferta_vence_at', '<=', now())
@@ -92,7 +92,17 @@ final class ListaEsperaService
             $vencida->forceFill(['estado' => ListaEspera::VENCIDA])->save();
             $this->auditoria->registrar(null, $institucion, 'lista_espera.vencida', $vencida);
         }
-        if (config('operacion.lista_espera') !== true) {
+        if ($this->inscripciones->plazoConcluido($grupo)) {
+            foreach ($grupo->listaEspera()->where('estado', ListaEspera::ESPERANDO)->lockForUpdate()->get() as $solicitud) {
+                $solicitud->forceFill(['estado' => ListaEspera::VENCIDA])->save();
+                $this->auditoria->registrar(null, $institucion, 'lista_espera.vencida', $solicitud, [
+                    'motivo' => 'plazo_inscripcion_concluido',
+                ]);
+            }
+
+            return;
+        }
+        if (! $ofrecer || config('operacion.lista_espera') !== true) {
             return;
         }
         try {

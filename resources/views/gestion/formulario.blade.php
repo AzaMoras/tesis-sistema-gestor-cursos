@@ -100,6 +100,23 @@
         </fieldset>
     </form>
     @endif
+    @if ($puedeDesactivar)
+        <form id="desactivar" class="auth-form gestion-formulario" method="POST" action="{{ route('gestion.'.$tipo.'.deactivate', [$institucion->id, $registro->id]) }}">
+            @csrf
+            <fieldset>
+                <legend>Desactivar registro</legend>
+                <p class="gestion-aviso">El registro quedará inactivo y no podrá reactivarse desde la interfaz.</p>
+                @error('estado')<p role="alert">{{ $message }}</p>@enderror
+                <div>
+                    <label for="motivo">Motivo de la desactivación</label>
+                    <textarea id="motivo" name="motivo" rows="3" maxlength="4000" required @error('motivo') aria-invalid="true" aria-describedby="motivo-error" @enderror>{{ is_string(old('motivo')) ? old('motivo') : '' }}</textarea>
+                    @error('motivo')<p id="motivo-error" role="alert">{{ $message }}</p>@enderror
+                </div>
+                @include('gestion.usuarios.casilla-confirmacion', ['texto' => 'Confirmo que quiero desactivar este registro.'])
+                <button type="submit" class="btn btn-outline">Desactivar</button>
+            </fieldset>
+        </form>
+    @endif
     @isset($inscripcionesGrupo)
         @include('gestion.inscripciones-grupo')
     @endisset
