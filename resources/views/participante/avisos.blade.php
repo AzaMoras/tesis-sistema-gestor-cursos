@@ -1,7 +1,7 @@
 @extends('layouts.sitio-publico')
 @section('titulo', 'Avisos académicos')
 @section('contenido')
-    <div class="container">
+    <div class="container catalogo-contenido">
         <p><a href="{{ route('mis-cursos') }}">Mis cursos</a></p>
         <h1>Avisos académicos</h1>
         <ul>

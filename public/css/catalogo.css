@@ -3,6 +3,9 @@
 .catalogo-presentacion h1, .curso-cabecera h1 { font-size: clamp(30px, 4vw, 48px); letter-spacing: -.04em; margin-bottom: 16px; overflow-wrap: anywhere; }
 .catalogo-presentacion > p:last-child { max-width: 740px; color: var(--muted); }
 .catalogo-contenido { padding-bottom: 64px; }
+/* Sin presentación previa, el título de la página no debe quedar pegado al encabezado. */
+main > .catalogo-contenido { padding-top: 32px; }
+.catalogo-presentacion + .catalogo-contenido { padding-top: 0; }
 .catalogo-filtros { --control-border: var(--muted); display: grid; grid-template-columns: 1.2fr 1fr 1fr auto auto; align-items: end; gap: 14px; padding: 22px; margin-bottom: 32px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 .catalogo-filtros > div { min-width: 0; }
 .catalogo-filtros label { display: block; font-size: 13px; font-weight: 800; margin-bottom: 7px; }

@@ -3,12 +3,14 @@
 
 @section('gestion')
     <form method="GET" action="{{ route('gestion.pagos-simulados', $institucion) }}" class="gestion-filtros">
-        <label for="estado">Estado</label>
-        <select name="estado" id="estado">
-            @foreach (['pendiente', 'verificado', 'rechazado'] as $opcion)
-                <option value="{{ $opcion }}" @selected($estado === $opcion)>{{ ucfirst($opcion) }}</option>
-            @endforeach
-        </select>
+        <div>
+            <label for="estado">Estado</label>
+            <select name="estado" id="estado">
+                @foreach (['pendiente', 'verificado', 'rechazado'] as $opcion)
+                    <option value="{{ $opcion }}" @selected($estado === $opcion)>{{ ucfirst($opcion) }}</option>
+                @endforeach
+            </select>
+        </div>
         <button class="btn btn-outline" type="submit">Filtrar</button>
     </form>
     <ul class="gestion-lista">
