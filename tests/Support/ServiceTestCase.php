@@ -165,7 +165,7 @@ abstract class ServiceTestCase extends TestCase
         $group ??= $this->grupo;
 
         return $this->record(Actividad::class, $attributes + [
-            'curso_id' => $group->edicion->curso_id, 'grupo_id' => $group->id, 'titulo' => 'Actividad',
+            'grupo_id' => $group->id, 'titulo' => 'Actividad',
             'tipo' => 'tarea', 'puntaje_maximo' => '100.00', 'ponderacion' => '100.00', 'intentos_maximos' => 2,
             'estado' => 'publicada', 'configuracion_json' => ['respuesta_correcta' => 'privada'],
         ]);

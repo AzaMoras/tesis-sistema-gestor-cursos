@@ -57,7 +57,8 @@ class Curso extends Model
 
     public function actividades(): HasMany
     {
-        return $this->hasMany(Actividad::class, 'curso_id');
+        return $this->hasMany(Actividad::class, 'curso_resuelto_id')
+            ->fromSub(Actividad::consultaConCurso(), 'actividades');
     }
 
     public function requisitos(): BelongsToMany
