@@ -33,7 +33,7 @@ final class ReportesInstitucionales
 
     public function cursos(?int $institucion)
     {
-        return Curso::query()->when($institucion, fn ($q) => $q->where('institucion_id', $institucion))
+        return Curso::query()->when($institucion, fn ($q) => $q->deInstitucion($institucion))
             ->orderBy('titulo')->get(['id', 'titulo']);
     }
 
@@ -114,7 +114,8 @@ final class ReportesInstitucionales
     private function ediciones(?int $institucion, array $filtros): Builder
     {
         return DB::table('ediciones as e')->join('cursos as c', 'c.id', '=', 'e.curso_id')
-            ->join('instituciones as n', 'n.id', '=', 'c.institucion_id')
+            ->join('categorias_curso as cc', 'cc.id', '=', 'c.categoria_id')
+            ->join('instituciones as n', 'n.id', '=', 'cc.institucion_id')
             ->whereNull('n.deleted_at')->whereNull('c.deleted_at')->whereNull('e.deleted_at')
             ->when($institucion, fn (Builder $q, int $id) => $q->where('n.id', $id))
             ->when($filtros['curso'] ?? null, fn (Builder $q, int $id) => $q->where('c.id', $id))

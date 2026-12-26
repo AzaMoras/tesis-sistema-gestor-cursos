@@ -39,7 +39,7 @@ abstract class InscripcionPublicaTestCase extends TestCase
         config(['auth.verification.enabled' => false]);
         $this->institucion = $this->record(Institucion::class, ['nombre' => 'Institución de prueba', 'slug' => 'prueba', 'estado' => 'activa']);
         $this->categoria = $this->record(CategoriaCurso::class, ['institucion_id' => $this->institucion->id, 'nombre' => 'Tecnología', 'slug' => 'tecnologia']);
-        $this->curso = $this->record(Curso::class, ['institucion_id' => $this->institucion->id, 'categoria_id' => $this->categoria->id,
+        $this->curso = $this->record(Curso::class, ['categoria_id' => $this->categoria->id,
             'titulo' => 'Hardware introductorio', 'descripcion' => 'Descripción pública.', 'objetivos' => 'Reconocer componentes.', 'estado' => 'publicado']);
         $this->edicion = $this->record(Edicion::class, ['curso_id' => $this->curso->id, 'clave' => 'ED-2026', 'modalidad' => 'autogestionado',
             'fecha_inicio' => '2026-11-23', 'fecha_fin' => '2026-12-23', 'cierre_inscripciones_at' => '2026-11-22 18:00:00',

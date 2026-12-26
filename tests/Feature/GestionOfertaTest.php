@@ -237,15 +237,15 @@ class GestionOfertaTest extends ServiceTestCase
         self::assertNull($this->grupo->fresh()->cupo_maximo);
     }
 
-    public function test_categoria_inactiva_o_ajena_inconsistente_no_habilita_curso(): void
+    public function test_categoria_inactiva_o_ajena_no_habilita_curso(): void
     {
         $curso = $this->grupo->edicion->curso;
         $categoria = $curso->categoria;
         $curso->forceFill(['estado' => 'borrador'])->save();
         $categoria->forceFill(['estado' => 'inactiva'])->save();
         $this->post($this->url('cursos', '/'.$curso->id.'/publicar'))->assertSessionHasErrors('categoria_id');
-        $categoria->forceFill(['institucion_id' => $this->otraInstitucion->id])->save();
-        $this->get($this->url('cursos', '/'.$curso->id.'/editar'))->assertNotFound();
+        $cursoAjeno = $this->group($this->otraInstitucion)->edicion->curso;
+        $this->get($this->url('cursos', '/'.$cursoAjeno->id.'/editar'))->assertNotFound();
     }
 
     public function test_configuracion_operativa_explicita_sin_inventar_reservas(): void

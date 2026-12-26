@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Curso;
 use App\Models\Grupo;
 use App\Models\Inscripcion;
-use App\Models\Institucion;
 use App\Models\Permiso;
 use App\Models\Requisito;
 use App\Models\Rol;
@@ -265,13 +264,11 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->assertDatabaseCount('bitacora', 0);
     }
 
-    public function test_grupo_de_otro_curso_y_categoria_ajena_no_se_aceptan(): void
+    public function test_grupo_de_otro_curso_no_se_acepta(): void
     {
-        $otro = $this->record(Curso::class, ['institucion_id' => $this->institucion->id, 'categoria_id' => $this->categoria->id, 'titulo' => 'Otro', 'descripcion' => 'Otro', 'estado' => 'publicado']);
+        $otro = $this->record(Curso::class, ['categoria_id' => $this->categoria->id, 'titulo' => 'Otro', 'descripcion' => 'Otro', 'estado' => 'publicado']);
         $this->actingAs($this->usuario)->post('/cursos/'.$otro->id.'/grupos/'.$this->grupo->id.'/inscripcion', ['confirmacion' => '1'])->assertNotFound();
-        $ajena = $this->record(Institucion::class, ['nombre' => 'Ajena', 'slug' => 'ajena']);
-        $this->categoria->forceFill(['institucion_id' => $ajena->id])->save();
-        $this->inscribir()->assertNotFound();
+        $this->assertDatabaseCount('inscripciones', 0);
         $this->assertDatabaseCount('usuario_rol', 0);
     }
 
@@ -353,6 +350,7 @@ class InscripcionGratuitaTest extends InscripcionPublicaTestCase
         $this->grupo->delete();
         $this->edicion->delete();
         $this->curso->delete();
+        $this->categoria->delete();
         $this->institucion->delete();
         $this->get('/mis-cursos')->assertOk()->assertSee($this->curso->titulo)->assertSee($this->institucion->nombre)->assertSee('Estado de inscripción: cancelada')
             ->assertSee('Fecha de cancelación')->assertSee('Tu registro se conserva')->assertDontSee('privado.example.test')->assertDontSee('Sesión privada')

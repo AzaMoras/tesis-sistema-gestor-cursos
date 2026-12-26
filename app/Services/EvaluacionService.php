@@ -32,7 +32,7 @@ final class EvaluacionService
 
         return DB::transaction(function () use ($actor, $institucionId, $entregaId, $puntos, $retroalimentacion): Evaluacion {
             $actor = $this->acceso->usuario($actor, $institucionId, 'evaluaciones.calificar');
-            $referencia = Entrega::query()->whereHas('inscripcion.grupo.edicion.curso', fn ($query) => $query->where('institucion_id', $institucionId))
+            $referencia = Entrega::query()->whereHas('inscripcion.grupo.edicion.curso', fn ($query) => $query->deInstitucion($institucionId))
                 ->findOrFail($entregaId);
             $inscripcion = $this->acceso->inscripcion($institucionId, $referencia->inscripcion_id, true);
             $this->acceso->exigirGrupoInstructor($actor, $institucionId, $inscripcion->grupo);

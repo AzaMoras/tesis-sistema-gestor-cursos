@@ -76,12 +76,9 @@ class GestionOfertaService
 
         return match ($tipo) {
             'categorias' => CategoriaCurso::query()->where('institucion_id', $institucion),
-            'cursos' => Curso::query()->where('institucion_id', $institucion)
-                ->whereHas('categoria', fn ($q) => $q->where('institucion_id', $institucion))->with('categoria'),
-            'ediciones' => Edicion::query()->whereHas('curso', fn ($q) => $q->where('institucion_id', $institucion)
-                ->whereHas('categoria', fn ($c) => $c->where('institucion_id', $institucion)))->with('curso'),
-            'grupos' => Grupo::query()->whereHas('edicion.curso', fn ($q) => $q->where('institucion_id', $institucion)
-                ->whereHas('categoria', fn ($c) => $c->where('institucion_id', $institucion)))->with('edicion.curso'),
+            'cursos' => Curso::query()->deInstitucion($institucion, incluirCategoriasEliminadas: false)->with('categoria'),
+            'ediciones' => Edicion::query()->whereHas('curso', fn ($q) => $q->deInstitucion($institucion, incluirCategoriasEliminadas: false))->with('curso'),
+            'grupos' => Grupo::query()->whereHas('edicion.curso', fn ($q) => $q->deInstitucion($institucion, incluirCategoriasEliminadas: false))->with('edicion.curso'),
         };
     }
 
@@ -148,7 +145,7 @@ class GestionOfertaService
                     $this->error($padre, 'No se permite trasladar el registro a otro curso o edición.');
                 }
             }
-            if (in_array($tipo, ['categorias', 'cursos'], true) && ! $id) {
+            if ($tipo === 'categorias' && ! $id) {
                 $valores['institucion_id'] = $institucion;
             }
             $anterior = $registro->exists ? $registro->getAttributes() : null;
@@ -157,8 +154,16 @@ class GestionOfertaService
                 $registro->estado = $tipo === 'categorias' ? 'activa' : 'borrador';
             }
             $registro->save();
+            $nuevo = $registro->getAttributes();
+            if ($tipo === 'cursos') {
+                // La bitácora conserva la pertenencia al momento de la operación.
+                $nuevo['institucion_id'] = $institucion;
+                if ($anterior !== null) {
+                    $anterior['institucion_id'] = $institucion;
+                }
+            }
             $this->auditoria->registrar($actor, $institucion, $tipo.($id ? '.editar' : '.crear'), $registro, [
-                'anterior' => $anterior, 'nuevo' => $registro->getAttributes(),
+                'anterior' => $anterior, 'nuevo' => $nuevo,
                 'alcance' => $camposCurso !== null ? 'informacion_general' : 'gestion_borrador',
                 'campos_modificados' => array_keys($registro->getChanges()),
             ]);

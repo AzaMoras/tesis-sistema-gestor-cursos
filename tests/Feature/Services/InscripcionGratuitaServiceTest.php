@@ -216,7 +216,7 @@ class InscripcionGratuitaServiceTest extends InscripcionPublicaTestCase
     {
         $otra = $this->record(Institucion::class, ['nombre' => 'Otra institución', 'slug' => 'otra']);
         $categoria = $this->record(CategoriaCurso::class, ['institucion_id' => $otra->id, 'nombre' => 'Otra categoría', 'slug' => 'otra']);
-        $curso = $this->record(Curso::class, ['institucion_id' => $otra->id, 'categoria_id' => $categoria->id, 'titulo' => 'Otro curso público', 'descripcion' => 'Curso de otra institución', 'estado' => 'publicado']);
+        $curso = $this->record(Curso::class, ['categoria_id' => $categoria->id, 'titulo' => 'Otro curso público', 'descripcion' => 'Curso de otra institución', 'estado' => 'publicado']);
         $edicion = $this->record(Edicion::class, ['curso_id' => $curso->id, 'clave' => 'OTRA', 'modalidad' => 'autogestionado', 'fecha_inicio' => today()->addDay(), 'fecha_fin' => today()->addMonth(), 'precio' => '0.00', 'moneda' => 'MXN', 'estado' => 'abierta']);
         $grupo = $this->record(Grupo::class, ['edicion_id' => $edicion->id, 'codigo' => 'OTRO', 'cupo_maximo' => 1, 'estado' => 'abierta']);
         app(InscripcionService::class)->inscribirGratuita($this->usuario, $curso->id, $grupo->id);

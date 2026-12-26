@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Institucion extends Model
 {
@@ -30,9 +31,10 @@ class Institucion extends Model
         return $this->hasMany(CategoriaCurso::class, 'institucion_id');
     }
 
-    public function cursos(): HasMany
+    public function cursos(): HasManyThrough
     {
-        return $this->hasMany(Curso::class, 'institucion_id');
+        return $this->hasManyThrough(Curso::class, CategoriaCurso::class, 'institucion_id', 'categoria_id')
+            ->withTrashedParents();
     }
 
     public function requisitos(): HasMany

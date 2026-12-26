@@ -72,7 +72,6 @@ class PrivacidadPublicaTest extends TestCase
         $categoria->forceFill(['institucion_id' => $institucion->id, 'nombre' => 'Categoría de prueba', 'slug' => 'navegacion', 'estado' => 'activa'])->save();
         $curso = new Curso;
         $curso->forceFill([
-            'institucion_id' => $institucion->id,
             'categoria_id' => $categoria->id,
             'titulo' => 'Curso de prueba',
             'descripcion' => 'Descripción de prueba',

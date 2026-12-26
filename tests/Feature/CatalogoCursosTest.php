@@ -43,7 +43,7 @@ class CatalogoCursosTest extends TestCase
 
     private function curso(array $attributes = []): Curso
     {
-        return $this->record(Curso::class, $attributes + ['institucion_id' => $this->institucion->id, 'categoria_id' => $this->categoria->id,
+        return $this->record(Curso::class, $attributes + ['categoria_id' => $this->categoria->id,
             'titulo' => 'Hardware introductorio', 'descripcion' => 'Descripción pública del programa.', 'objetivos' => 'Reconocer componentes.', 'estado' => 'publicado']);
     }
 
@@ -116,14 +116,21 @@ class CatalogoCursosTest extends TestCase
         $this->categoria->forceFill(['estado' => 'activa'])->save();
         $this->categoria->delete();
         $this->get('/cursos/'.$curso->id)->assertNotFound();
+        self::assertTrue(Curso::query()->deInstitucion($this->institucion->id)->whereKey($curso->id)->exists());
+        self::assertFalse(Curso::query()->deInstitucion($this->institucion->id, incluirCategoriasEliminadas: false)->whereKey($curso->id)->exists());
     }
 
-    public function test_categoria_de_otra_institucion_no_expone_curso_inconsistente(): void
+    public function test_el_catalogo_muestra_la_institucion_de_la_categoria(): void
     {
         $otra = $this->record(Institucion::class, ['nombre' => 'Otra institución', 'slug' => 'otra']);
-        $curso = $this->curso(['institucion_id' => $otra->id]);
-        $this->get('/cursos')->assertDontSee($curso->titulo);
-        $this->get('/cursos/'.$curso->id)->assertNotFound();
+        $categoria = $this->record(CategoriaCurso::class, ['institucion_id' => $otra->id, 'nombre' => 'Arte', 'slug' => 'arte']);
+        $curso = $this->curso(['categoria_id' => $categoria->id]);
+
+        $this->get('/cursos')->assertOk()->assertSee($curso->titulo)->assertSee($otra->nombre);
+        $this->get('/cursos/'.$curso->id)->assertOk()->assertSee($otra->nombre);
+        self::assertSame($otra->id, $curso->institucion_id);
+        self::assertTrue($otra->cursos()->whereKey($curso->id)->exists());
+        self::assertFalse($this->institucion->cursos()->whereKey($curso->id)->exists());
     }
 
     public function test_solo_ediciones_y_grupos_abiertos_y_no_eliminados_son_visibles(): void

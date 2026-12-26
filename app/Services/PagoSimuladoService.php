@@ -55,7 +55,7 @@ final class PagoSimuladoService
         $this->acceso->usuario($actor, $institucion, 'pagos.verificar');
 
         return Pago::query()->where('metodo', self::METODO)
-            ->whereHas('inscripcion.grupo.edicion.curso', fn (Builder $q) => $q->where('institucion_id', $institucion));
+            ->whereHas('inscripcion.grupo.edicion.curso', fn (Builder $q) => $q->deInstitucion($institucion));
     }
 
     public function revisar(User $actor, int $institucion, int $id, bool $aprobar, string $motivo): void
