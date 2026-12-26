@@ -49,6 +49,9 @@ final class RequisitosInscripcionService
             $this->oferta->autorizar($actor, $institucion);
             Institucion::whereKey($institucion)->lockForUpdate()->firstOrFail();
             $curso = $this->oferta->consulta('cursos', $institucion)->lockForUpdate()->findOrFail($id);
+            if ($curso->estado === 'inactiva') {
+                throw ValidationException::withMessages(['requisito' => 'No puedes añadir requisitos a un curso inactivo.']);
+            }
             if ($this->oferta->tieneInscripciones($curso, true)) {
                 throw ValidationException::withMessages(['requisito' => 'El curso ya tiene historial de inscripciones. Sus requisitos quedan protegidos.']);
             }
