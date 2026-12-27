@@ -38,17 +38,18 @@ final class EvaluacionService
             $this->acceso->exigirGrupoInstructor($actor, $institucionId, $inscripcion->grupo);
             $entrega = Entrega::query()->where('inscripcion_id', $inscripcion->getKey())->lockForUpdate()->findOrFail($entregaId);
             $actividad = Actividad::query()->lockForUpdate()->findOrFail($entrega->actividad_id);
-            $this->validarActividad($actividad, $inscripcion->grupo);
+            $version = $entrega->versionActividad()->sharedLock()->first();
+            $this->validarActividad($actividad, $inscripcion->grupo, $version !== null);
 
             if ($inscripcion->estado !== $this->reglas->estado('inscripcion.confirmada') || $inscripcion->fecha_inscripcion === null
                 || $inscripcion->fecha_inscripcion->gt(now()) || $entrega->fecha_entrega->lt($inscripcion->fecha_inscripcion)
-                || $entrega->estado !== ($actividad->estado === 'publicada' ? 'enviada' : $this->reglas->estado('entrega.enviada'))
+                || $entrega->estado !== ($version || $actividad->estado === 'publicada' ? 'enviada' : $this->reglas->estado('entrega.enviada'))
                 || $entrega->fecha_entrega->gt(now())
                 || $entrega->numero_intento < 1
-                || ($actividad->tipo !== 'final' && $entrega->numero_intento > $actividad->intentos_maximos)) {
+                || ($actividad->tipo !== 'final' && $entrega->numero_intento > ($version?->intentos_maximos ?? $actividad->intentos_maximos))) {
                 throw ValidationException::withMessages(['entrega' => 'La inscripción, el estado o el intento de la entrega no permiten evaluarla.']);
             }
-            $maximo = Importes::centavos($actividad->puntaje_maximo, 'puntaje_maximo');
+            $maximo = Importes::centavos($version?->puntaje_maximo ?? $actividad->puntaje_maximo, 'puntaje_maximo');
             if ($maximo <= 0 || $puntos > $maximo || $puntos > 99999999) {
                 throw ValidationException::withMessages(['calificacion' => 'La calificación debe estar entre cero y el puntaje máximo de la actividad, dentro de DECIMAL(8,2).']);
             }
@@ -74,7 +75,7 @@ final class EvaluacionService
             $evaluacion->fecha_evaluacion = now();
             $evaluacion->save();
             $this->auditoria->registrar($actor, $institucionId, 'evaluaciones.registrar', $evaluacion, ['calificacion' => $decimal]);
-            if (isset($actividad->configuracion_json['formato'])) {
+            if ($version || isset($actividad->configuracion_json['formato'])) {
                 AvisoAcademico::avisar($inscripcion, 'Se publicó una calificación y puedes consultar el resultado de tu entrega.');
             }
 
@@ -117,9 +118,9 @@ final class EvaluacionService
         }
 
         $actividades = Actividad::query()->deCurso($inscripcion->grupo->edicion->curso_id)
-            ->where('estado', $estadoEvaluable)
+            ->where('estado', $estadoEvaluable)->with('versionPublicada')
             ->where(fn ($query) => $query->whereNull('grupo_id')->orWhere('grupo_id', $inscripcion->grupo_id))->orderBy('id')->get();
-        $entregas = $inscripcion->entregas()->with('evaluacion')->get()->groupBy('actividad_id');
+        $entregas = $inscripcion->entregas()->with(['evaluacion', 'versionActividad'])->get()->groupBy('actividad_id');
         $detalle = [];
         if ($entregas->keys()->diff($actividades->modelKeys())->isNotEmpty()) {
             $pendientes[] = 'Hay entregas cuyas actividades no pertenecen al expediente evaluable actual; revisar su historial.';
@@ -129,10 +130,12 @@ final class EvaluacionService
             $intentos = [];
             foreach ($entregas->get($actividad->getKey(), collect()) as $entrega) {
                 $evaluacion = $entrega->evaluacion;
-                $maximo = Importes::centavos($actividad->puntaje_maximo, 'puntaje_maximo');
+                $version = $entrega->versionActividad;
+                $maximo = Importes::centavos($version?->puntaje_maximo ?? $actividad->puntaje_maximo, 'puntaje_maximo');
                 $puntos = $evaluacion ? Importes::centavos($evaluacion->calificacion, 'calificacion') : null;
                 if ($maximo <= 0 || ($puntos !== null && $puntos > $maximo)
-                    || $entrega->numero_intento < 1 || $entrega->numero_intento > $actividad->intentos_maximos
+                    || $entrega->numero_intento < 1
+                    || ($actividad->tipo !== 'final' && $entrega->numero_intento > ($version?->intentos_maximos ?? $actividad->intentos_maximos))
                     || $entrega->fecha_entrega->gt(now())
                     || ($evaluacion && ($evaluacion->fecha_evaluacion->gt(now()) || $evaluacion->fecha_evaluacion->lt($entrega->fecha_entrega)
                         || ($evaluacion->tipo_calificacion === 'manual' && $evaluacion->calificado_por === null)))) {
@@ -140,16 +143,16 @@ final class EvaluacionService
                 }
                 $intentos[] = [
                     'entrega_id' => $entrega->getKey(), 'numero_intento' => $entrega->numero_intento,
+                    'actividad_version_id' => $version?->id,
                     'fecha_entrega' => $entrega->fecha_entrega->toIso8601String(),
                     'calificacion' => $evaluacion?->calificacion,
                     // Porcentaje exacto como cociente; no introduce redondeo académico.
                     'porcentaje_exacto' => $puntos === null ? null : ['numerador' => $puntos * 100, 'denominador' => $maximo],
                 ];
             }
-            $detalle[] = [
-                'actividad_id' => $actividad->getKey(), 'puntaje_maximo' => $actividad->puntaje_maximo,
-                'ponderacion' => $actividad->ponderacion, 'plazo_dias' => $actividad->plazo_dias, 'intentos' => $intentos,
-            ];
+            $vigente = $actividad->versionPublicada ?? $actividad;
+            $detalle[] = ['actividad_id' => $actividad->getKey(), 'intentos' => $intentos]
+                + $vigente->only(['puntaje_maximo', 'ponderacion', 'plazo_dias']);
         }
         if ($actividades->isEmpty()) {
             $pendientes[] = 'No hay actividades evaluables; falta definir si esta edición admite acreditación sin actividades.';
@@ -158,12 +161,13 @@ final class EvaluacionService
         return ['inscripcion_id' => $inscripcion->getKey(), 'actividades' => $detalle, 'calificacion_final' => null, 'pendientes' => $pendientes];
     }
 
-    private function validarActividad(Actividad $actividad, Grupo $grupo): void
+    private function validarActividad(Actividad $actividad, Grupo $grupo, bool $versionada = false): void
     {
         if (($actividad->grupo_id !== null && (int) $actividad->grupo_id !== (int) $grupo->getKey())
             || ! Actividad::query()->deCurso($grupo->edicion->curso_id)->whereKey($actividad->id)->exists()
             || ($actividad->modulo_id !== null && ! $actividad->modulo()->exists())
-            || ($actividad->estado !== 'publicada' && $actividad->estado !== $this->reglas->estado('actividad.evaluable'))) {
+            || ($actividad->estado !== 'publicada' && ! ($versionada && $actividad->estado === 'archivada')
+                && $actividad->estado !== $this->reglas->estado('actividad.evaluable'))) {
             throw ValidationException::withMessages(['actividad' => 'La actividad o su módulo no corresponden al curso, grupo o estado evaluable.']);
         }
     }

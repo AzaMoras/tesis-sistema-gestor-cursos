@@ -20,14 +20,19 @@ final class ActividadesAcademicasController extends Controller
     public function gestion(Request $request, int $institucion, int $grupo): Response
     {
         $contexto = $this->academico->contexto($request->user(), $institucion, $grupo);
-        $actividades = $this->academico->consulta($contexto['grupo'])->with('modulo')
+        $actividades = $this->academico->consulta($contexto['grupo'])->with(['modulo', 'versionPublicada'])
             ->when($request->filled('q'), function ($consulta) use ($request) {
                 $filtros = $request->validate(['q' => ['required', 'string', 'max:180']]);
 
-                return $consulta->where('titulo', 'like', '%'.$filtros['q'].'%');
+                $busqueda = '%'.$filtros['q'].'%';
+
+                return $consulta->where(fn ($actividad) => $actividad
+                    ->whereHas('versionPublicada', fn ($version) => $version->where('titulo', 'like', $busqueda))
+                    ->orWhere(fn ($original) => $original->doesntHave('versionPublicada')->where('titulo', 'like', $busqueda)));
             })->latest('id')->paginate(15)->withQueryString();
         $borrador = $request->filled('editar') && $contexto['gestiona']
-            ? $this->academico->consulta($contexto['grupo'])->where('estado', 'borrador_academico')->findOrFail(
+            ? $this->academico->consulta($contexto['grupo'])->whereIn('estado', ['borrador_academico', 'publicada'])
+                ->with(['versionPublicada', 'versionBorrador'])->findOrFail(
                 $request->validate(['editar' => ['required', 'integer', 'min:1']])['editar']
             ) : null;
 
@@ -46,20 +51,17 @@ final class ActividadesAcademicasController extends Controller
             'minutos' => ['nullable', 'integer', 'between:1,180'],
             'plazo_dias' => ['nullable', 'integer', 'between:1,365'],
             'obligatoria' => ['nullable', 'boolean'],
+            'version_base' => ['sometimes', 'required', 'integer', 'min:0'],
         ]);
         if ($datos['formato'] === 'cuestionario') {
             $preguntas = collect($request->validate(['preguntas' => ['required', 'array', 'list', 'max:10']])['preguntas'])
                 ->filter(fn ($pregunta) => is_array($pregunta) && filled($pregunta['enunciado'] ?? null))->values()->all();
-            $datos['preguntas'] = validator(['preguntas' => $preguntas], [
-                'preguntas' => ['required', 'array', 'min:1'], 'preguntas.*' => ['array:enunciado,a,b,c,correcta'],
-                'preguntas.*.enunciado' => ['required', 'string', 'max:500'],
-                'preguntas.*.a' => ['required', 'string', 'max:250'], 'preguntas.*.b' => ['required', 'string', 'max:250'],
-                'preguntas.*.c' => ['required', 'string', 'max:250'], 'preguntas.*.correcta' => ['required', 'integer', 'between:1,3'],
-            ])->validate()['preguntas'];
+            $datos['preguntas'] = $this->academico->validarPreguntas($preguntas);
         }
         $this->academico->guardar($request->user(), $institucion, $grupo, $actividad, $datos);
 
-        return redirect()->route('academico.actividades', [$institucion, $grupo])->with('status', 'Borrador guardado.');
+        return redirect()->route('academico.actividades', [$institucion, $grupo])->with('status',
+            isset($datos['version_base']) ? 'Nueva versión publicada.' : 'Borrador guardado.');
     }
 
     public function cambiar(Request $request, int $institucion, int $grupo, int $actividad, string $accion): RedirectResponse
@@ -75,7 +77,7 @@ final class ActividadesAcademicasController extends Controller
         abort_unless($contexto['califica'], 403);
         $actividad = $this->academico->consulta($contexto['grupo'])->findOrFail($actividad);
         $entregas = $actividad->entregas()->whereHas('inscripcion', fn ($consulta) => $consulta->where('grupo_id', $grupo))
-            ->with(['evaluacion', 'inscripcion.participante.usuario:id,name'])->latest('id')->paginate(15);
+            ->with(['evaluacion', 'versionActividad', 'inscripcion.participante.usuario:id,name'])->latest('id')->paginate(15);
 
         return $this->vista('academico.entregas', $contexto + compact('institucion', 'actividad', 'entregas'));
     }
@@ -92,12 +94,12 @@ final class ActividadesAcademicasController extends Controller
     public function participante(Request $request, int $inscripcion, ConstanciaService $constancias): Response
     {
         $inscripcion = $this->academico->inscripcionPropia($request->user(), $inscripcion);
-        $actividades = $this->academico->consulta($inscripcion->grupo)->with('modulo')
+        $actividades = $this->academico->consulta($inscripcion->grupo)->with(['modulo', 'versionPublicada'])
             ->where(fn ($consulta) => $consulta->where('estado', 'publicada')
                 ->orWhere(fn ($historial) => $historial->where('estado', 'archivada')->whereHas('entregas', fn ($entregas) => $entregas->where('inscripcion_id', $inscripcion->id))))
             ->latest('id')->paginate(8);
         $entregas = $inscripcion->entregas()->whereIn('actividad_id', $actividades->getCollection()->modelKeys())
-            ->with('evaluacion')->latest('numero_intento')->get()->groupBy('actividad_id');
+            ->with(['evaluacion', 'versionActividad'])->latest('numero_intento')->get()->groupBy('actividad_id');
         $avance = $constancias->avance($inscripcion);
         $vigente = $inscripcion->estado === 'confirmada' && $inscripcion->fecha_cancelacion === null
             && $inscripcion->acceso_inicia_at?->lte(now())
@@ -111,17 +113,19 @@ final class ActividadesAcademicasController extends Controller
         $datos = $request->validate([
             'respuesta' => ['nullable', 'string', 'max:20000'],
             'archivo' => ['nullable', File::types(['pdf', 'jpg', 'jpeg', 'png'])->max('5mb')],
-            'opciones' => ['nullable', 'array', 'list', 'max:10'],
+            'intento_id' => ['required', 'integer', 'min:1'],
+            'opciones' => ['nullable', 'array', 'max:10'],
             'opciones.*' => ['required', 'integer', 'between:1,3'],
         ]);
-        $this->academico->entregar($request->user(), $inscripcion, $actividad, $datos['respuesta'] ?? null, $datos['archivo'] ?? null, $datos['opciones'] ?? []);
+        $this->academico->entregar($request->user(), $inscripcion, $actividad, (int) $datos['intento_id'],
+            $datos['respuesta'] ?? null, $datos['archivo'] ?? null, $datos['opciones'] ?? []);
 
         return redirect()->route('aula.actividades', $inscripcion)->with('status', 'Entrega recibida.');
     }
 
-    public function iniciarFinal(Request $request, int $inscripcion, int $actividad): RedirectResponse
+    public function iniciar(Request $request, int $inscripcion, int $actividad): RedirectResponse
     {
-        $this->academico->iniciarFinal($request->user(), $inscripcion, $actividad);
+        $this->academico->iniciar($request->user(), $inscripcion, $actividad);
 
         return redirect()->route('aula.actividades', $inscripcion);
     }

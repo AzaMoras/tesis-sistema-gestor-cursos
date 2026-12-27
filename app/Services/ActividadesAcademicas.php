@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Actividad;
+use App\Models\ActividadVersion;
 use App\Models\Entrega;
 use App\Models\Grupo;
 use App\Models\Inscripcion;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Carbon\CarbonImmutable;
 
@@ -27,6 +29,7 @@ final class ActividadesAcademicas
         private AutorizacionInstitucional $acceso,
         private VigenciaAccesoService $vigencia,
         private AuditoriaService $auditoria,
+        private ConstanciaService $constancias,
     ) {}
 
     public function contexto(User $actor, int $institucion, int $grupoId, bool $bloquear = false): array
@@ -59,23 +62,102 @@ final class ActividadesAcademicas
             abort_unless($gestiona, 403);
             $modulo = $grupo->edicion->curso->modulos()->findOrFail($datos['modulo_id']);
             $actividad = $id ? $this->consulta($grupo)->lockForUpdate()->findOrFail($id) : new Actividad;
-            if ($actividad->exists && $actividad->estado !== 'borrador_academico') {
-                $this->rechazar('actividad', 'Solo se pueden editar los borradores.');
+            $publicada = $actividad->estado === 'publicada';
+            $actual = $publicada ? $this->versionPublicadaBloqueada($actividad) : null;
+            $obligatoria = (bool) ($datos['obligatoria'] ?? false);
+            if ($publicada) {
+                if (! isset($datos['version_base']) || (int) $datos['version_base'] !== ($actual?->id ?? 0)) {
+                    $this->rechazar('actividad', 'La versión publicada cambió. Recarga el formulario antes de publicar.');
+                }
+                if ((int) $actividad->modulo_id !== $modulo->id || $actividad->tipo !== $datos['tipo']
+                    || ($actual?->obligatoria ?? (bool) ($actividad->configuracion_json['obligatoria'] ?? false)) !== $obligatoria) {
+                    $this->rechazar('actividad', 'Las revisiones conservan el módulo, el tipo y la obligatoriedad de la actividad.');
+                }
+            } else {
+                if (isset($datos['version_base']) || ($actividad->exists && $actividad->estado !== 'borrador_academico')) {
+                    $this->rechazar('actividad', 'Solo se pueden editar borradores o publicar una revisión de una actividad vigente.');
+                }
+                $actividad->forceFill([
+                    'grupo_id' => $grupoId, 'modulo_id' => $modulo->id,
+                    'titulo' => $datos['titulo'], 'tipo' => $datos['tipo'], 'estado' => 'borrador_academico',
+                ])->save();
             }
-            $actividad->forceFill([
-                'grupo_id' => $grupoId, 'modulo_id' => $modulo->id,
-                'titulo' => $datos['titulo'], 'tipo' => $datos['tipo'], 'estado' => 'borrador_academico',
-                'puntaje_maximo' => 100, 'intentos_maximos' => $datos['tipo'] === 'practica' ? 65535 : ($datos['intentos'] ?? 3),
+            $version = $this->guardarVersion($actividad, [
+                'titulo' => $datos['titulo'], 'instrucciones' => $datos['instrucciones'], 'formato' => $datos['formato'],
+                'criterios' => $datos['criterios'] ?? null, 'obligatoria' => $obligatoria,
+                'puntaje_maximo' => $actual?->puntaje_maximo ?? $actividad->puntaje_maximo ?? 100,
+                'ponderacion' => $actual?->ponderacion ?? $actividad->ponderacion ?? 0,
+                'intentos_maximos' => $datos['tipo'] === 'practica' ? 65535 : ($datos['intentos'] ?? 3),
                 'plazo_dias' => $datos['plazo_dias'] ?? null,
-                'configuracion_json' => [
-                    'instrucciones' => $datos['instrucciones'], 'formato' => $datos['formato'],
-                    'criterios' => $datos['criterios'] ?? null, 'obligatoria' => (bool) ($datos['obligatoria'] ?? false),
-                    'minutos' => (int) ($datos['minutos'] ?? 30),
-                    'preguntas' => $datos['preguntas'] ?? [],
-                ],
-            ])->save();
-            $this->auditoria->registrar($actor, $institucion, 'actividades.guardar', $actividad, ['grupo_id' => $grupoId]);
+                'minutos' => (int) ($datos['minutos'] ?? 30),
+            ], $datos['preguntas'] ?? []);
+            if ($publicada) {
+                $this->publicar($actor, $institucion, $grupo, $actividad, $version, $actual?->id);
+            } else {
+                $this->auditoria->registrar($actor, $institucion, 'actividades.guardar', $actividad, ['grupo_id' => $grupoId]);
+            }
         }, 3);
+    }
+
+    private function guardarVersion(Actividad $actividad, array $campos, array $preguntas): ActividadVersion
+    {
+        $version = $actividad->versionBorrador()->lockForUpdate()->first() ?? $actividad->versiones()->make();
+        $version->forceFill($campos)->save();
+        $anteriores = DB::table('actividad_preguntas')->where('version_id', $version->id);
+        DB::table('actividad_opciones')->whereIn('pregunta_id', (clone $anteriores)->select('id'))->delete();
+        $anteriores->delete();
+        foreach ($preguntas as $indice => $pregunta) {
+            $id = DB::table('actividad_preguntas')->insertGetId([
+                'version_id' => $version->id, 'posicion' => $indice + 1, 'enunciado' => $pregunta['enunciado'],
+            ]);
+            DB::table('actividad_opciones')->insert(array_map(fn ($letra, $posicion) => [
+                'pregunta_id' => $id, 'posicion' => $posicion, 'texto' => $pregunta[$letra],
+                'correcta' => (int) $pregunta['correcta'] === $posicion,
+            ], ['a', 'b', 'c'], [1, 2, 3]));
+        }
+
+        return $version;
+    }
+
+    private function versionDesdeConfiguracion(Actividad $actividad): ActividadVersion
+    {
+        $configuracion = validator($actividad->configuracion_json ?? [], [
+            'instrucciones' => ['required', 'string', 'max:10000'],
+            'formato' => ['required', 'in:texto,enlace,archivo,cuestionario'], 'criterios' => ['nullable', 'string', 'max:4000'],
+            'obligatoria' => ['sometimes', 'boolean'], 'minutos' => ['sometimes', 'integer', 'between:1,180'],
+        ])->validate();
+        $preguntas = $configuracion['formato'] === 'cuestionario'
+            ? $this->validarPreguntas($actividad->configuracion_json['preguntas'] ?? []) : [];
+
+        return $this->guardarVersion($actividad, $configuracion + [
+            'obligatoria' => false, 'minutos' => 30,
+        ] + $actividad->only(['titulo', 'puntaje_maximo', 'ponderacion', 'intentos_maximos', 'plazo_dias']), $preguntas);
+    }
+
+    public function validarPreguntas(mixed $preguntas): array
+    {
+        return validator(['preguntas' => $preguntas], [
+            'preguntas' => ['required', 'array', 'list', 'min:1', 'max:10'],
+            'preguntas.*' => ['array:enunciado,a,b,c,correcta'],
+            'preguntas.*.enunciado' => ['required', 'string', 'max:500'],
+            'preguntas.*.a' => ['required', 'string', 'max:250'], 'preguntas.*.b' => ['required', 'string', 'max:250'],
+            'preguntas.*.c' => ['required', 'string', 'max:250'], 'preguntas.*.correcta' => ['required', 'integer', 'between:1,3'],
+        ])->validate()['preguntas'];
+    }
+
+    private function versionPublicadaBloqueada(Actividad $actividad): ?ActividadVersion
+    {
+        return $actividad->versiones()->whereNotNull('publicada_at')->latest('id')->sharedLock()->first();
+    }
+
+    private function publicar(User $actor, int $institucion, Grupo $grupo, Actividad $actividad, ActividadVersion $version, ?int $anterior = null): void
+    {
+        $version->forceFill(['publicada_at' => now()])->save();
+        $actividad->forceFill(['estado' => 'publicada'])->save();
+        $this->auditoria->registrar($actor, $institucion, 'actividades.publicar', $actividad, [
+            'grupo_id' => $grupo->id, 'version_id' => $version->id, 'version_anterior_id' => $anterior,
+        ]);
+        AvisoAcademico::avisarGrupo($grupo, 'Se publicó una actividad de tu grupo.');
     }
 
     public function cambiarEstado(User $actor, int $institucion, int $grupoId, int $id, string $accion): void
@@ -93,16 +175,22 @@ final class ActividadesAcademicas
                     ->where('tipo', 'final')->where('estado', 'publicada')->lockForUpdate()->first(['id'])) {
                 $this->rechazar('actividad', 'Este módulo ya tiene una evaluación final publicada.');
             }
-            if (! $publicar && ($actividad->tipo === 'final' || $actividad->configuracion_json['obligatoria'])
+            if ($publicar) {
+                $version = $actividad->versionBorrador()->lockForUpdate()->first() ?? $this->versionDesdeConfiguracion($actividad);
+                if ($actividad->tipo !== 'final' && $version->obligatoria && $this->constancias->publicacionRetiraAcreditacion($grupo, $actividad)) {
+                    $this->rechazar('actividad', 'Publicar esta actividad como obligatoria retiraría una acreditación del módulo en este grupo.');
+                }
+                $this->publicar($actor, $institucion, $grupo, $actividad, $version);
+
+                return;
+            }
+            if (($actividad->tipo === 'final' || $actividad->esObligatoria())
                 && $grupo->inscripciones()->exists()) {
                 $this->rechazar('actividad', 'Los criterios de acreditación de un grupo con inscripciones se conservan.');
             }
-            $actividad->estado = $publicar ? 'publicada' : 'archivada';
+            $actividad->estado = 'archivada';
             $actividad->save();
             $this->auditoria->registrar($actor, $institucion, 'actividades.'.$accion, $actividad, ['grupo_id' => $grupoId]);
-            if ($publicar) {
-                AvisoAcademico::avisarGrupo($grupo, 'Se publicó una actividad de tu grupo.');
-            }
         }, 3);
     }
 
@@ -117,29 +205,32 @@ final class ActividadesAcademicas
         return $this->acceso->inscripcion($institucion, $id);
     }
 
-    public function entregar(User $actor, int $id, int $actividadId, ?string $respuesta, ?UploadedFile $archivo, array $opciones = []): void
+    public function entregar(User $actor, int $id, int $actividadId, int $intentoId, ?string $respuesta, ?UploadedFile $archivo, array $opciones): void
     {
         $referencia = $this->inscripcionPropia($actor, $id);
         $institucion = $referencia->grupo->edicion->curso->institucion_id;
         $ruta = null;
         try {
-            DB::transaction(function () use ($actor, $id, $actividadId, $respuesta, $archivo, $opciones, $institucion, &$ruta): void {
+            DB::transaction(function () use ($actor, $id, $actividadId, $intentoId, $respuesta, $archivo, $opciones, $institucion, &$ruta): void {
                 $this->acceso->usuarioBloqueado($actor, $institucion);
                 $inscripcion = $this->vigencia->exigirPuedeIniciar($actor, $institucion, $id);
-                $actividad = $this->consulta($inscripcion->grupo)->where('estado', 'publicada')
+                $actividad = $this->consulta($inscripcion->grupo)->whereIn('estado', ['publicada', 'archivada'])
                     ->lockForUpdate()->findOrFail($actividadId);
-                $this->exigirPlazo($actividad, $inscripcion);
-                $ultimo = $actividad->entregas()->where('inscripcion_id', $id)->latest('numero_intento')->lockForUpdate()->first();
-                $intentos = $ultimo?->numero_intento ?? 0;
-                $final = $actividad->tipo === 'final';
-                if (! $final && $intentos >= $actividad->intentos_maximos) {
-                    $this->rechazar('actividad', 'Se agotaron los intentos disponibles.');
+                $entrega = $actividad->entregas()->where('inscripcion_id', $id)
+                    ->latest('numero_intento')->lockForUpdate()->first();
+                if ($entrega?->id !== $intentoId || ! $entrega->intentoAbierto()) {
+                    $this->rechazar('actividad', 'Inicia un intento válido antes de enviar la actividad.');
                 }
-                if ($final && ($ultimo?->estado !== 'en_curso'
-                    || ! $this->politica($actividad)->dentroDelPlazo($ultimo->fecha_entrega, now()))) {
-                    $this->rechazar('actividad', 'Inicia un intento válido antes de enviar la evaluación final.');
+                $version = $entrega->versionActividad()->sharedLock()->first();
+                $entrega->setRelation('versionActividad', $version);
+                if ($version === null && ($actividad->tipo !== 'final'
+                    || ($actividad->plazo_dias && now()->gte($this->plazoActividad($inscripcion, $actividad->plazo_dias))))) {
+                    $this->rechazar('actividad', 'El intento histórico no está vigente o su plazo no se puede comprobar.');
                 }
-                $formato = $actividad->configuracion_json['formato'];
+                $formato = $version?->formato ?? $actividad->configuracion_json['formato'] ?? null;
+                if (! in_array($formato, ['texto', 'enlace', 'archivo', 'cuestionario'], true)) {
+                    $this->rechazar('actividad', 'No se puede comprobar el formato del intento.');
+                }
                 if (($formato === 'archivo') !== ($archivo !== null) || (in_array($formato, ['texto', 'enlace'], true) && blank($respuesta))
                     || ($formato === 'enlace' && ! UrlMaterial::segura($respuesta))) {
                     $this->rechazar('respuesta', 'Entrega el tipo de evidencia solicitado. Los enlaces deben usar HTTPS.');
@@ -150,17 +241,14 @@ final class ActividadesAcademicas
                         $this->rechazar('archivo', 'No se pudo guardar la evidencia.');
                     }
                 }
-                $entrega = $final ? $ultimo : new Entrega;
-                $metadatos = $final ? $ultimo->respuestas_json : [];
                 $respuestas = match ($formato) {
                     'archivo' => [],
-                    'cuestionario' => ['opciones' => $opciones],
+                    'cuestionario' => $version ? [] : ['opciones' => $opciones],
                     default => [$formato => $respuesta],
                 };
                 $entrega->forceFill([
-                    'actividad_id' => $actividad->id, 'inscripcion_id' => $id, 'numero_intento' => $final ? $intentos : $intentos + 1,
                     'fecha_entrega' => now(), 'estado' => 'enviada', 'ruta_evidencia' => $ruta,
-                    'respuestas_json' => $metadatos + $respuestas,
+                    'respuestas_json' => ($entrega->respuestas_json ?? []) + $respuestas,
                 ])->save();
                 $this->auditoria->registrar($actor, $institucion, 'entregas.enviar', $entrega, ['actividad_id' => $actividadId, 'numero_intento' => $entrega->numero_intento]);
                 if ($formato === 'cuestionario') {
@@ -177,17 +265,28 @@ final class ActividadesAcademicas
 
     private function calificarCuestionario(User $actor, int $institucion, Actividad $actividad, Entrega $entrega, array $opciones): void
     {
-        $preguntas = $actividad->configuracion_json['preguntas'];
-        if ($preguntas === [] || array_keys($opciones) !== array_keys($preguntas)) {
-            $this->rechazar('opciones', 'Responde todas las preguntas para enviar el cuestionario.');
+        $version = $entrega->versionActividad;
+        $preguntas = $version?->preguntas(bloquear: true) ?? array_map(fn ($pregunta) => $pregunta + [
+            'opciones' => [1 => $pregunta['a'], 2 => $pregunta['b'], 3 => $pregunta['c']],
+        ], $this->validarPreguntas($actividad->configuracion_json['preguntas'] ?? []));
+        if ($preguntas === [] || array_diff_key($preguntas, $opciones) || array_diff_key($opciones, $preguntas)) {
+            $this->rechazar('opciones', 'Responde todas las preguntas de la versión de este intento.');
         }
         $aciertos = 0;
+        $filas = [];
         foreach ($preguntas as $indice => $pregunta) {
+            if (! array_key_exists($opciones[$indice], $pregunta['opciones'])) {
+                $this->rechazar('opciones', 'Una opción no corresponde a la pregunta del intento.');
+            }
             if ((int) $opciones[$indice] === (int) $pregunta['correcta']) {
                 $aciertos++;
             }
+            $filas[] = ['entrega_id' => $entrega->id, 'pregunta_id' => $indice, 'opcion' => $opciones[$indice]];
         }
-        $calificacion = number_format(100 * $aciertos / count($preguntas), 2, '.', '');
+        if ($version) {
+            DB::table('entrega_respuestas')->insert($filas);
+        }
+        $calificacion = number_format(($version?->puntaje_maximo ?? 100) * $aciertos / count($preguntas), 2, '.', '');
         $evaluacion = $entrega->evaluacion()->forceCreate([
             'calificacion' => $calificacion, 'tipo_calificacion' => 'automatica', 'fecha_evaluacion' => now(),
             'retroalimentacion' => sprintf('Respuestas correctas: %d de %d.', $aciertos, count($preguntas)),
@@ -196,73 +295,105 @@ final class ActividadesAcademicas
         AvisoAcademico::avisar($entrega->inscripcion, 'Ya está disponible el resultado de tu cuestionario.');
     }
 
-    public function iniciarFinal(User $actor, int $id, int $actividadId): void
+    public function iniciar(User $actor, int $id, int $actividadId): void
     {
         $referencia = $this->inscripcionPropia($actor, $id);
         $institucion = $referencia->grupo->edicion->curso->institucion_id;
         DB::transaction(function () use ($actor, $id, $actividadId, $institucion): void {
             $this->acceso->usuarioBloqueado($actor, $institucion);
             $inscripcion = $this->vigencia->exigirPuedeIniciar($actor, $institucion, $id);
-            $actividad = $this->consulta($inscripcion->grupo)->where('estado', 'publicada')->where('tipo', 'final')
+            $actividad = $this->consulta($inscripcion->grupo)->where('estado', 'publicada')
                 ->lockForUpdate()->findOrFail($actividadId);
-            $this->exigirPlazo($actividad, $inscripcion);
-            $minimo = $inscripcion->grupo->edicion->calificacion_minima;
-            if ($minimo === null) {
-                $this->rechazar('actividad', 'La edición requiere una calificación mínima configurada.');
-            }
-            $previos = $actividad->entregas()->where('inscripcion_id', $id)->with('evaluacion')
-                ->latest('numero_intento')->lockForUpdate()->get();
-            $ultimo = $previos->first();
-            $politica = $this->politica($actividad);
             $ahora = CarbonImmutable::now();
-            if ($ultimo?->estado === 'en_curso' && $politica->dentroDelPlazo($ultimo->fecha_entrega, $ahora)) {
+            $intentos = $actividad->entregas()->where('inscripcion_id', $id)->latest('numero_intento')->lockForUpdate();
+            $ultimo = (clone $intentos)->first();
+            if ($ultimo?->intentoAbierto()) {
                 return;
             }
-            $aprobo = $previos->contains(fn ($intento) => $intento->evaluacion && $intento->evaluacion->calificacion >= $minimo);
-            if ($aprobo || ($ultimo?->numero_intento ?? 0) >= 65535) {
-                $this->rechazar('actividad', 'La evaluación no admite otro intento.');
+            $version = $this->versionPublicadaBloqueada($actividad);
+            if (! $version) {
+                // Captura la configuración vigente para intentos nuevos sin atribuirla a entregas históricas.
+                $version = $this->versionDesdeConfiguracion($actividad);
+                $version->forceFill(['publicada_at' => $ahora])->save();
             }
-            if ($ultimo?->estado === 'enviada' && ! $ultimo->evaluacion) {
-                $this->rechazar('actividad', 'Espera la revisión del último intento antes de iniciar otro.');
+            $limite = $this->plazoActividad($inscripcion, $version->plazo_dias);
+            if ($limite !== null && $ahora->gte($limite)) {
+                $this->rechazar('actividad', 'El plazo de esta actividad terminó.');
             }
-            $ciclo = (int) ($ultimo?->respuestas_json['ciclo'] ?? 1);
-            $cantidad = $previos->where('respuestas_json.ciclo', $ciclo)->count();
-            if (! $politica->puedeAbrirIntento('final', $cantidad)) {
-                $cierre = $ultimo->evaluacion?->fecha_evaluacion ?? $politica->fechaLimite($ultimo->fecha_entrega);
-                $requisitos = $this->consulta($inscripcion->grupo)->where('estado', 'publicada')->where('modulo_id', $actividad->modulo_id)
-                    ->where('tipo', '!=', 'final')->get()->filter(fn ($act) => $act->configuracion_json['obligatoria'] ?? false)->modelKeys();
-                $completadas = $inscripcion->entregas()->whereIn('actividad_id', $requisitos)
-                    ->where('fecha_entrega', '>', $cierre)->whereHas('evaluacion', fn ($resultado) => $resultado->where('calificacion', '>=', $minimo))
-                    ->get()->groupBy('actividad_id')->map(fn ($grupo) => $grupo->sortByDesc('fecha_entrega')->first()->fecha_entrega);
-                if (! $politica->puedeAbrirNuevoCiclo($cantidad, false, $cierre, $requisitos, $completadas->all(), $ahora)) {
-                    $this->rechazar('actividad', 'Completa y acredita las actividades de reforzamiento después del cierre del ciclo.');
+            $ordinal = ($ultimo?->numero_intento ?? 0) + 1;
+            if ($ordinal > 65535 || ($actividad->tipo !== 'final' && $ordinal > $version->intentos_maximos)) {
+                $this->rechazar('actividad', 'Se agotaron los intentos disponibles.');
+            }
+            $metadatos = ['inicio' => $ahora->toIso8601String()];
+            if ($actividad->tipo === 'final') {
+                $metadatos['ciclo'] = $this->cicloFinal($actividad, $inscripcion, $intentos->with([
+                    'evaluacion' => fn ($consulta) => $consulta->sharedLock(),
+                    'versionActividad' => fn ($consulta) => $consulta->sharedLock(),
+                ])->get(), $ahora);
+                $fin = $this->politica($version)->fechaLimite($ahora);
+                if ($limite === null || $fin->lt($limite)) {
+                    $limite = $fin;
                 }
-                $ciclo++;
+            }
+            if ($limite !== null) {
+                $metadatos['limite'] = $limite->toIso8601String();
             }
             if ($ultimo?->estado === 'en_curso') {
                 $ultimo->forceFill(['estado' => 'vencida'])->save();
             }
-            $intento = new Entrega;
-            $intento->forceFill([
-                'actividad_id' => $actividadId, 'inscripcion_id' => $id, 'numero_intento' => ($ultimo?->numero_intento ?? 0) + 1,
-                'estado' => 'en_curso', 'fecha_entrega' => $ahora, 'respuestas_json' => [
-                    'inicio' => $ahora->toIso8601String(), 'ciclo' => $ciclo, 'limite' => $politica->fechaLimite($ahora)->toIso8601String(),
-                ],
-            ])->save();
-            $this->auditoria->registrar($actor, $institucion, 'evaluaciones.iniciar', $intento, ['actividad_id' => $actividadId, 'ciclo' => $ciclo]);
+            $intento = $actividad->entregas()->forceCreate([
+                'inscripcion_id' => $id, 'actividad_version_id' => $version->id, 'numero_intento' => $ordinal,
+                'estado' => 'en_curso', 'fecha_entrega' => $ahora, 'respuestas_json' => $metadatos,
+            ]);
+            $this->auditoria->registrar($actor, $institucion, 'evaluaciones.iniciar', $intento, [
+                'actividad_id' => $actividadId, 'version_id' => $version->id, 'ciclo' => $metadatos['ciclo'] ?? null,
+            ]);
         }, 3);
     }
 
-    private function politica(Actividad $actividad): PoliticaEvaluacion
+    private function cicloFinal(Actividad $actividad, Inscripcion $inscripcion, Collection $previos, CarbonImmutable $ahora): int
     {
-        return PoliticaEvaluacion::resolver(['intentosPorCiclo' => $actividad->intentos_maximos, 'minutos' => (int) ($actividad->configuracion_json['minutos'] ?? 30)]);
+        $minimo = $inscripcion->grupo->edicion->calificacion_minima;
+        if ($minimo === null) {
+            $this->rechazar('actividad', 'La edición requiere una calificación mínima configurada.');
+        }
+        $ultimo = $previos->first();
+        if ($previos->contains(fn ($intento) => $intento->evaluacion && $intento->evaluacion->calificacion >= $minimo)) {
+            $this->rechazar('actividad', 'La evaluación no admite otro intento.');
+        }
+        if ($ultimo?->estado === 'enviada' && ! $ultimo->evaluacion) {
+            $this->rechazar('actividad', 'Espera la revisión del último intento antes de iniciar otro.');
+        }
+        $ciclo = (int) ($ultimo?->respuestas_json['ciclo'] ?? 1);
+        $delCiclo = $previos->where('respuestas_json.ciclo', $ciclo);
+        $primero = $delCiclo->last()?->versionActividad ?? $actividad;
+        $politica = $this->politica($primero);
+        if ($politica->puedeAbrirIntento('final', $delCiclo->count())) {
+            return $ciclo;
+        }
+        $cierre = $ultimo->evaluacion?->fecha_evaluacion ?? $ultimo->limiteIntento() ?? $politica->fechaLimite($ultimo->fecha_entrega);
+        $requisitos = $this->consulta($inscripcion->grupo)->where('estado', 'publicada')->where('modulo_id', $actividad->modulo_id)
+            ->where('tipo', '!=', 'final')->with('versionPublicada')->get()->filter->esObligatoria()->modelKeys();
+        $completadas = $inscripcion->entregas()->whereIn('actividad_id', $requisitos)
+            ->where('fecha_entrega', '>', $cierre)->whereHas('evaluacion', fn ($resultado) => $resultado->where('calificacion', '>=', $minimo))
+            ->get()->groupBy('actividad_id')->map(fn ($grupo) => $grupo->sortByDesc('fecha_entrega')->first()->fecha_entrega);
+        if (! $politica->puedeAbrirNuevoCiclo($delCiclo->count(), false, $cierre, $requisitos, $completadas->all(), $ahora)) {
+            $this->rechazar('actividad', 'Completa y acredita las actividades de reforzamiento después del cierre del ciclo.');
+        }
+
+        return $ciclo + 1;
     }
 
-    private function exigirPlazo(Actividad $actividad, Inscripcion $inscripcion): void
+    private function politica(Actividad|ActividadVersion $actividad): PoliticaEvaluacion
     {
-        if ($actividad->plazo_dias && now()->gte($inscripcion->acceso_inicia_at->copy()->addDays($actividad->plazo_dias))) {
-            $this->rechazar('actividad', 'El plazo de esta actividad terminó.');
-        }
+        $minutos = $actividad instanceof ActividadVersion ? $actividad->minutos : (int) ($actividad->configuracion_json['minutos'] ?? 30);
+
+        return PoliticaEvaluacion::resolver(['intentosPorCiclo' => $actividad->intentos_maximos, 'minutos' => $minutos]);
+    }
+
+    private function plazoActividad(Inscripcion $inscripcion, ?int $dias): ?CarbonImmutable
+    {
+        return $dias ? $inscripcion->acceso_inicia_at->toImmutable()->addDays($dias) : null;
     }
 
     private function rechazar(string $campo, string $mensaje): never

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder as Consulta;
 
 class Actividad extends Model
@@ -71,6 +72,27 @@ class Actividad extends Model
     public function entregas(): HasMany
     {
         return $this->hasMany(Entrega::class, 'actividad_id');
+    }
+
+    public function versiones(): HasMany
+    {
+        return $this->hasMany(ActividadVersion::class, 'actividad_id');
+    }
+
+    public function versionPublicada(): HasOne
+    {
+        return $this->hasOne(ActividadVersion::class, 'actividad_id')
+            ->ofMany(['id' => 'max'], fn ($consulta) => $consulta->whereNotNull('publicada_at'));
+    }
+
+    public function versionBorrador(): HasOne
+    {
+        return $this->hasOne(ActividadVersion::class, 'actividad_id')->whereNull('publicada_at');
+    }
+
+    public function esObligatoria(): bool
+    {
+        return $this->versionPublicada?->obligatoria ?? (bool) ($this->configuracion_json['obligatoria'] ?? false);
     }
 
 }

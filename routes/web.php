@@ -63,7 +63,7 @@ Route::middleware(['auth:web', 'cuenta.activa', 'verified'])->group(function ():
     Route::prefix('/aula/{inscripcion}')->whereNumber('inscripcion')->controller(ActividadesAcademicasController::class)->group(function (): void {
         Route::get('/actividades', 'participante')->name('aula.actividades');
         Route::post('/actividades/{actividad}', 'entregar')->whereNumber('actividad')->name('aula.actividades.entregar');
-        Route::post('/actividades/{actividad}/iniciar', 'iniciarFinal')->whereNumber('actividad')->name('aula.actividades.iniciar');
+        Route::post('/actividades/{actividad}/iniciar', 'iniciar')->whereNumber('actividad')->name('aula.actividades.iniciar');
         Route::get('/entregas/{entrega}/archivo', 'descargarPropia')->whereNumber('entrega')->name('aula.entregas.archivo');
         Route::get('/constancia', 'constancia')->name('aula.constancia');
     });
