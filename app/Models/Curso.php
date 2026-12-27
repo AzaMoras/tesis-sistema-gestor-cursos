@@ -55,9 +55,26 @@ class Curso extends Model
         return $this->hasMany(ModuloCurso::class, 'curso_id');
     }
 
+    /** Relación de consulta con la pertenencia resuelta por curso, módulo o grupo. */
     public function actividades(): HasMany
     {
-        return $this->hasMany(Actividad::class, 'curso_id');
+        $actividad = $this->newRelatedInstance(Actividad::class);
+
+        return new class(
+            $actividad->newQuery()->fromSub(Actividad::consultaConCurso(), 'actividades'),
+            $this,
+            $actividad->qualifyColumn('curso_resuelto_id'),
+            $this->getKeyName(),
+        ) extends HasMany
+        {
+            public function getRelationExistenceQuery(Builder $query, Builder $parentQuery, $columns = ['*'])
+            {
+                // Eloquent construye una consulta nueva para las comprobaciones de existencia y los conteos.
+                $query->fromSub(Actividad::consultaConCurso(), 'actividades');
+
+                return parent::getRelationExistenceQuery($query, $parentQuery, $columns);
+            }
+        };
     }
 
     public function requisitos(): BelongsToMany

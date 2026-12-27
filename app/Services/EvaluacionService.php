@@ -116,7 +116,7 @@ final class EvaluacionService
             return ['inscripcion_id' => $inscripcion->getKey(), 'actividades' => [], 'calificacion_final' => null, 'pendientes' => $pendientes];
         }
 
-        $actividades = Actividad::query()->where('curso_id', $inscripcion->grupo->edicion->curso_id)
+        $actividades = Actividad::query()->deCurso($inscripcion->grupo->edicion->curso_id)
             ->where('estado', $estadoEvaluable)
             ->where(fn ($query) => $query->whereNull('grupo_id')->orWhere('grupo_id', $inscripcion->grupo_id))->orderBy('id')->get();
         $entregas = $inscripcion->entregas()->with('evaluacion')->get()->groupBy('actividad_id');
@@ -160,9 +160,9 @@ final class EvaluacionService
 
     private function validarActividad(Actividad $actividad, Grupo $grupo): void
     {
-        if ((int) $actividad->curso_id !== (int) $grupo->edicion->curso_id
-            || ($actividad->grupo_id !== null && (int) $actividad->grupo_id !== (int) $grupo->getKey())
-            || ($actividad->modulo_id !== null && ! $actividad->modulo()->where('curso_id', $actividad->curso_id)->exists())
+        if (($actividad->grupo_id !== null && (int) $actividad->grupo_id !== (int) $grupo->getKey())
+            || ! Actividad::query()->deCurso($grupo->edicion->curso_id)->whereKey($actividad->id)->exists()
+            || ($actividad->modulo_id !== null && ! $actividad->modulo()->exists())
             || ($actividad->estado !== 'publicada' && $actividad->estado !== $this->reglas->estado('actividad.evaluable'))) {
             throw ValidationException::withMessages(['actividad' => 'La actividad o su módulo no corresponden al curso, grupo o estado evaluable.']);
         }

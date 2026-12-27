@@ -82,7 +82,7 @@ class EvaluacionServiceTest extends ServiceTestCase
         $this->grant($this->admin, 'evaluaciones.calificar');
         $otherGroup = $this->group();
         $module = $this->record(ModuloCurso::class, ['curso_id' => $otherGroup->edicion->curso_id, 'titulo' => 'Otro módulo', 'orden' => 1]);
-        $submission = $this->submission(activity: $this->activity(['modulo_id' => $module->id]));
+        $submission = $this->submission(activity: $this->activity(['modulo_id' => $module->id, 'grupo_id' => null]));
         $this->rejects(fn () => $this->app->make(EvaluacionService::class)->registrar($this->admin, $this->institucion->id, $submission->id, '80'), ValidationException::class, 'actividad');
     }
 

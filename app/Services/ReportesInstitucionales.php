@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Actividad;
 use App\Models\Curso;
 use App\Models\Inscripcion;
 use App\Models\Institucion;
@@ -82,7 +83,7 @@ final class ReportesInstitucionales
     {
         $consulta = $this->grupos($institucion, $filtros)->join('inscripciones as i', 'i.grupo_id', '=', 'g.id')
             ->leftJoin('entregas as en', 'en.inscripcion_id', '=', 'i.id')
-            ->leftJoin('actividades as a', fn ($join) => $join->on('a.id', '=', 'en.actividad_id')->on('a.curso_id', '=', 'c.id')
+            ->leftJoinSub(Actividad::consultaConCurso(), 'a', fn ($join) => $join->on('a.id', '=', 'en.actividad_id')->on('a.curso_resuelto_id', '=', 'c.id')
                 ->whereNull('a.deleted_at')->where(fn ($q) => $q->whereNull('a.grupo_id')->orWhereColumn('a.grupo_id', 'g.id')))
             ->leftJoin('evaluaciones as ev', 'ev.entrega_id', '=', 'en.id')
             ->leftJoin('constancias as co', 'co.inscripcion_id', '=', 'i.id')

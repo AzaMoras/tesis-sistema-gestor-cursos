@@ -48,7 +48,7 @@ final class ActividadesAcademicas
 
     public function consulta(Grupo $grupo): Builder
     {
-        return Actividad::query()->where('curso_id', $grupo->edicion->curso_id)->where('grupo_id', $grupo->id)
+        return Actividad::query()->deCurso($grupo->edicion->curso_id)->where('grupo_id', $grupo->id)
             ->whereIn('estado', ['borrador_academico', 'publicada', 'archivada']);
     }
 
@@ -63,7 +63,7 @@ final class ActividadesAcademicas
                 $this->rechazar('actividad', 'Solo se pueden editar los borradores.');
             }
             $actividad->forceFill([
-                'curso_id' => $grupo->edicion->curso_id, 'grupo_id' => $grupoId, 'modulo_id' => $modulo->id,
+                'grupo_id' => $grupoId, 'modulo_id' => $modulo->id,
                 'titulo' => $datos['titulo'], 'tipo' => $datos['tipo'], 'estado' => 'borrador_academico',
                 'puntaje_maximo' => 100, 'intentos_maximos' => $datos['tipo'] === 'practica' ? 65535 : ($datos['intentos'] ?? 3),
                 'plazo_dias' => $datos['plazo_dias'] ?? null,

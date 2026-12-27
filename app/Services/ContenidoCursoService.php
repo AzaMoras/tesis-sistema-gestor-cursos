@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Actividad;
 use App\Models\Curso;
 use App\Models\MaterialCurso;
 use App\Models\ModuloCurso;
@@ -41,8 +42,7 @@ final class ContenidoCursoService
     /** Sin versiones persistidas, se protege todo el curso con evidencias académicas. */
     public function protegido(Curso $curso): bool
     {
-        return DB::table('entregas')->join('actividades', 'actividades.id', '=', 'entregas.actividad_id')
-            ->where('actividades.curso_id', $curso->id)->exists()
+        return Actividad::withTrashed()->deCurso($curso->id)->whereHas('entregas')->exists()
             || DB::table('constancias')->join('inscripciones', 'inscripciones.id', '=', 'constancias.inscripcion_id')
                 ->join('grupos', 'grupos.id', '=', 'inscripciones.grupo_id')
                 ->join('ediciones', 'ediciones.id', '=', 'grupos.edicion_id')->where('ediciones.curso_id', $curso->id)->exists();

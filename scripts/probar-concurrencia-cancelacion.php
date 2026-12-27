@@ -162,7 +162,7 @@ function probar(array $entorno): void
     echo "OK MariaDB 11.8.9: una cancelación auditada y una de dos altas concurrentes ocupó el cupo.\n";
 
     $ocupada = Inscripcion::where('estado', 'confirmada')->sole();
-    $actividad = Actividad::forceCreate(['curso_id' => $curso->id, 'grupo_id' => $grupo->id,
+    $actividad = Actividad::forceCreate(['grupo_id' => $grupo->id,
         'titulo' => 'Prueba', 'tipo' => 'tarea', 'estado' => 'publicada']);
     $trabajador = DB::transaction(function () use ($entorno, $institucion, $ocupada, $grupo, $actividad): Process {
         app(AutorizacionInstitucional::class)->inscripcion($institucion->id, $ocupada->id, true);
