@@ -124,6 +124,9 @@ final class ContenidoCursoService
             DB::table('instituciones')->where('id', $institucion)->lockForUpdate()->first();
             $this->oferta->autorizar($actor, $institucion);
             $curso = $this->oferta->consulta('cursos', $institucion)->lockForUpdate()->findOrFail($cursoId);
+            if ($curso->estado === 'inactiva' && ! $this->oferta->tieneInscripciones($curso, true)) {
+                $this->error('contenido', 'El curso está inactivo y no tiene historial de inscripciones.');
+            }
             if ($this->protegido($curso)) {
                 $this->error('contenido', 'El curso tiene evidencias académicas o constancias. Su contenido queda protegido hasta disponer de una política de versiones.');
             }

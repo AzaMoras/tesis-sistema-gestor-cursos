@@ -22,6 +22,9 @@
 - **RN-CUR-04:** verificar institución, estado del grupo, cupo, requisitos y pago cuando proceda, dentro de la operación de negocio.
 - **RN-CUR-05:** un participante no puede tener dos inscripciones activas al mismo grupo. Si se permite reinscripción tras cancelación, definir transición de estado y mantener historial sin violar restricciones existentes.
 - **RN-CUR-06:** manejar concurrencia real de cupos con transacciones y bloqueo/condición atómica, probados sobre MariaDB, no solo SQLite.
+- **RN-CUR-07:** administradores y coordinadores con permiso de gestión pueden desactivar la oferta de su institución de abajo hacia arriba: grupo, edición, curso y categoría. Todo descendiente directo debe estar inactivo, incluidos los borradores. Se exige motivo y confirmación y se registra la transición en la bitácora. La desactivación conserva el registro y no tiene reactivación desde la interfaz.
+- **RN-CUR-08:** el grupo no puede desactivarse mientras tenga una reserva de pago vigente, solicitudes en espera u ofrecidas, sesiones programadas aunque su horario haya pasado, o inscripciones confirmadas en una edición acompañada que aún no termine en la zona horaria de México. Las inscripciones confirmadas conservan su acceso según su vigencia y su historial académico.
+- **RN-CUR-09:** un registro inactivo impide altas, publicación y edición de la oferta dependiente. No admite requisitos nuevos. El contenido de un curso inactivo queda protegido si carece de inscripciones. Si las tiene, conserva las protecciones de contenido existentes. Las actividades y asignaciones de instructores siguen disponibles en grupos inactivos.
 
 ## Acceso y vigencia
 

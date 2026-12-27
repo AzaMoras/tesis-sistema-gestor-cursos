@@ -77,6 +77,7 @@ Route::middleware(['auth:web', 'cuenta.activa'])->group(function (): void {
                 Route::post($tipo, [GestionOfertaController::class, 'guardar'])->defaults('tipo', $tipo)->name('gestion.'.$tipo.'.store');
                 Route::get($tipo.'/{registro}/editar', [GestionOfertaController::class, 'formulario'])->whereNumber('registro')->defaults('tipo', $tipo)->name('gestion.'.$tipo.'.edit');
                 Route::put($tipo.'/{registro}', [GestionOfertaController::class, 'guardar'])->whereNumber('registro')->defaults('tipo', $tipo)->name('gestion.'.$tipo.'.update');
+                Route::post($tipo.'/{registro}/desactivar', [GestionOfertaController::class, 'desactivar'])->whereNumber('registro')->defaults('tipo', $tipo)->name('gestion.'.$tipo.'.deactivate');
                 Route::get($tipo.'/{registro}', [GestionOfertaController::class, 'formulario'])->whereNumber('registro')
                     ->defaults('tipo', $tipo)->defaults('solo_lectura', true)->name('gestion.'.$tipo.'.show');
                 if ($tipo !== 'categorias') {

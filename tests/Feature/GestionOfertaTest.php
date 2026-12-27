@@ -2,19 +2,27 @@
 
 namespace Tests\Feature;
 
+use App\Models\Bitacora;
 use App\Models\CategoriaCurso;
 use App\Models\Curso;
 use App\Models\Edicion;
+use App\Models\EvidenciaRequisito;
 use App\Models\Grupo;
+use App\Models\Instructor;
+use App\Models\ListaEspera;
+use App\Models\Requisito;
 use App\Models\User;
 use App\Services\Soporte\ReglasOperacion;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\ServiceTestCase;
 
 class GestionOfertaTest extends ServiceTestCase
 {
+    private const BAJA = ['motivo' => 'Retirar la oferta del catálogo.', 'confirmacion' => '1'];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -168,6 +176,7 @@ class GestionOfertaTest extends ServiceTestCase
         foreach (['categorias' => $otro->edicion->curso->categoria, 'cursos' => $otro->edicion->curso, 'ediciones' => $otro->edicion, 'grupos' => $otro] as $tipo => $registro) {
             $this->get($this->url($tipo, '/'.$registro->id.'/editar'))->assertNotFound();
             $this->put($this->url($tipo, '/'.$registro->id), $this->datos($tipo))->assertNotFound();
+            $this->post($this->url($tipo, '/'.$registro->id.'/desactivar'), self::BAJA)->assertNotFound();
             if ($tipo !== 'categorias') {
                 $this->post($this->url($tipo, '/'.$registro->id.'/publicar'))->assertNotFound();
             }
@@ -201,12 +210,15 @@ class GestionOfertaTest extends ServiceTestCase
             $this->post($this->url('cursos'), $this->datos('cursos'))->assertForbidden();
             $this->put($this->url('cursos', '/'.$this->grupo->edicion->curso_id), $this->datos('cursos'))->assertForbidden();
             $this->post($this->url('cursos', '/'.$this->grupo->edicion->curso_id.'/publicar'))->assertForbidden();
+            $this->post($this->url('cursos', '/'.$this->grupo->edicion->curso_id.'/desactivar'), self::BAJA)->assertForbidden();
         }
         $this->admin->forceFill(['estado_cuenta' => 'suspendida'])->save();
         $this->actingAs($this->admin)->get($this->url('cursos'))->assertForbidden();
+        $this->post($this->url('cursos', '/'.$this->grupo->edicion->curso_id.'/desactivar'), self::BAJA)->assertForbidden();
         $this->admin->forceFill(['estado_cuenta' => 'activa'])->save();
         $this->institucion->forceFill(['estado' => 'inactiva'])->save();
         $this->actingAs($this->admin)->get($this->url('cursos'))->assertForbidden();
+        $this->post($this->url('cursos', '/'.$this->grupo->edicion->curso_id.'/desactivar'), self::BAJA)->assertForbidden();
     }
 
     public function test_coordinador_con_permiso_puede_gestionar_y_filtrar(): void
@@ -222,9 +234,12 @@ class GestionOfertaTest extends ServiceTestCase
     public function test_invitado_no_puede_operar_y_get_no_publica(): void
     {
         $this->get($this->url('cursos', '/'.$this->grupo->edicion->curso_id.'/publicar'))->assertMethodNotAllowed();
+        $desactivar = $this->url('cursos', '/'.$this->grupo->edicion->curso_id.'/desactivar');
+        $this->get($desactivar)->assertMethodNotAllowed();
         auth()->forgetGuards();
         $this->get($this->url('cursos'))->assertRedirect('/login');
         $this->post($this->url('cursos'), $this->datos('cursos'))->assertRedirect('/login');
+        $this->post($desactivar, self::BAJA)->assertRedirect('/login');
     }
 
     public function test_no_publica_cupo_nulo_ni_estados_desconocidos(): void
@@ -234,6 +249,7 @@ class GestionOfertaTest extends ServiceTestCase
         $curso = $this->grupo->edicion->curso;
         $curso->forceFill(['estado' => 'archivado'])->save();
         $this->post($this->url('cursos', '/'.$curso->id.'/publicar'))->assertSessionHasErrors('estado');
+        $this->post($this->url('cursos', '/'.$curso->id.'/desactivar'), self::BAJA)->assertSessionHasErrors('estado');
         self::assertNull($this->grupo->fresh()->cupo_maximo);
     }
 
@@ -338,7 +354,164 @@ class GestionOfertaTest extends ServiceTestCase
         $this->post($this->url('cursos'), $this->datos('cursos'))->assertStatus(419);
         $this->put($this->url('cursos', '/'.$this->grupo->edicion->curso_id), $this->datos('cursos'))->assertStatus(419);
         $this->post($this->url('cursos', '/'.$this->grupo->edicion->curso_id.'/publicar'))->assertStatus(419);
+        $this->post($this->url('cursos', '/'.$this->grupo->edicion->curso_id.'/desactivar'), self::BAJA)->assertStatus(419);
         $this->withSession(['_token' => 'token-de-prueba'])->post($this->url('cursos'), $this->datos('cursos') + ['_token' => 'token-de-prueba'])->assertRedirect();
         $this->assertDatabaseCount('bitacora', 1);
+    }
+
+    public function test_desactiva_en_orden_con_confirmacion_motivo_y_bitacora(): void
+    {
+        $coordinador = $this->userWithRole('coordinador');
+        $this->grant($coordinador, 'cursos.gestionar', role: 'coordinador');
+        $this->actingAs($coordinador);
+        $curso = $this->grupo->edicion->curso;
+        $categoria = $curso->categoria;
+        $edicion = $this->grupo->edicion;
+        $this->grupo->forceFill(['estado' => 'abierta'])->save();
+        $grupoBorrador = $edicion->grupos()->forceCreate($this->datos('grupos') + ['estado' => 'borrador']);
+        $detalle = $this->url('grupos', '/'.$this->grupo->id);
+        $this->get($this->url('grupos'))->assertOk()->assertSee($detalle.'#desactivar', false);
+        $this->get($detalle)->assertOk()->assertSee('Motivo de la desactivación')->assertSee('name="confirmacion"', false);
+        $this->post($detalle.'/desactivar', [])->assertSessionHasErrors(['motivo', 'confirmacion']);
+        $this->post($detalle.'/desactivar', array_replace(self::BAJA, ['motivo' => str_repeat('a', 4001), 'confirmacion' => '0']))
+            ->assertSessionHasErrors(['motivo', 'confirmacion']);
+        $this->post($this->url('ediciones', '/'.$edicion->id.'/desactivar'), self::BAJA)->assertSessionHasErrors('estado');
+        $this->post($detalle.'/desactivar', self::BAJA)->assertRedirect($detalle);
+        $this->post($this->url('ediciones', '/'.$edicion->id.'/desactivar'), self::BAJA)->assertSessionHasErrors('estado');
+
+        foreach (['grupos' => $grupoBorrador, 'ediciones' => $edicion, 'cursos' => $curso, 'categorias' => $categoria] as $tipo => $registro) {
+            $url = $this->url($tipo, '/'.$registro->id);
+            if ($tipo === 'ediciones') {
+                $this->post($this->url('cursos', '/'.$curso->id.'/desactivar'), self::BAJA)->assertSessionHasErrors('estado');
+            } elseif ($tipo === 'cursos') {
+                $this->post($this->url('categorias', '/'.$categoria->id.'/desactivar'), self::BAJA)->assertSessionHasErrors('estado');
+            }
+            $this->post($url.'/desactivar', self::BAJA)->assertRedirect($url);
+            $this->post($url.'/desactivar', self::BAJA)->assertSessionHasErrors('estado');
+            $this->assertDatabaseHas($registro->getTable(), ['id' => $registro->id, 'estado' => 'inactiva', 'deleted_at' => null]);
+            $bitacora = Bitacora::where('accion', $tipo.'.desactivar')->where('registro_id', $registro->id)->sole();
+            self::assertEquals($coordinador->id, $bitacora->usuario_id);
+            self::assertEquals($this->institucion->id, $bitacora->institucion_id);
+            self::assertSame(['anterior' => $registro->estado, 'nuevo' => 'inactiva', 'motivo' => self::BAJA['motivo']], $bitacora->detalles_json);
+        }
+        $this->get($detalle)->assertOk()->assertDontSee('Motivo de la desactivación');
+        $this->get($this->url('grupos', '?estado=inactiva'))->assertOk()->assertSee('Inactiva')->assertDontSee('#desactivar');
+        $this->assertDatabaseCount('bitacora', 5);
+    }
+
+    public function test_grupo_con_compromisos_no_se_desactiva_ni_deja_cambios_parciales(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(2));
+        config(['operacion.lista_espera' => true]);
+        $grupo = $this->grupo;
+        $grupo->forceFill(['estado' => 'abierta'])->save();
+        $url = $this->url('grupos', '/'.$grupo->id.'/desactivar');
+        $reserva = $this->pendingEnrollment();
+        $pago = $this->payment($reserva);
+        $pagoAnterior = $pago->fresh()->getAttributes();
+        $this->post($url, self::BAJA)->assertSessionHasErrors(['estado' => 'El grupo tiene una reserva de pago vigente.']);
+        $reserva->forceFill(['reserva_vence_at' => now()])->save();
+        $solicitud = $grupo->listaEspera()->forceCreate([
+            'participante_id' => $this->participant()->id, 'posicion' => 1,
+            'estado' => ListaEspera::ESPERANDO, 'fecha_solicitud' => now()->subHour(),
+        ]);
+        $this->post($url, self::BAJA)->assertSessionHasErrors(['estado' => 'El grupo tiene solicitudes activas en la lista de espera.']);
+        $perfil = $this->record(Instructor::class, [
+            'user_id' => $this->userWithRole('instructor')->id, 'estado_validacion' => 'validado', 'especialidad' => 'Mentoría',
+        ]);
+        $sesion = $grupo->sesiones()->forceCreate([
+            'instructor_id' => $perfil->id, 'titulo' => 'Sesión anterior', 'estado' => 'programada',
+            'inicio_at' => now()->subHours(2), 'fin_at' => now()->subHour(),
+        ]);
+        $grupo->edicion->forceFill(['cierre_inscripciones_at' => now()])->save();
+        $this->post($url, self::BAJA)->assertSessionHasErrors(['estado' => 'Marca las sesiones programadas como realizadas o cancélalas antes de desactivar el grupo.']);
+        $sesion->forceFill(['estado' => 'realizada'])->save();
+        $grupo->edicion->forceFill(['modalidad' => 'acompanada', 'fecha_fin' => today()->subDay()])->save();
+        $confirmada = $this->enrollment(participant: $this->participant());
+        // En UTC ya cambió el día, pero en México la edición aún está en su último día.
+        $this->post($url, self::BAJA)->assertSessionHasErrors(['estado' => 'El grupo tiene inscripciones confirmadas y su edición acompañada aún no termina.']);
+        self::assertSame('abierta', $grupo->fresh()->estado);
+        self::assertSame(ListaEspera::ESPERANDO, $solicitud->fresh()->estado);
+        self::assertSame('pendiente_pago', $reserva->fresh()->estado);
+        self::assertSame('confirmada', $confirmada->fresh()->estado);
+        self::assertSame($pagoAnterior, $pago->fresh()->getAttributes());
+        $this->assertDatabaseCount('bitacora', 0);
+
+        $this->travel(4)->hours();
+        $this->post($url, self::BAJA)->assertRedirect($this->url('grupos', '/'.$grupo->id));
+        self::assertSame(ListaEspera::VENCIDA, $solicitud->fresh()->estado);
+        $this->post($this->url('grupos', '/'.$grupo->id.'/instructores'), ['instructor_id' => $perfil->id])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('grupo_instructor', ['grupo_id' => $grupo->id, 'instructor_id' => $perfil->id]);
+    }
+
+    public function test_grupo_autogestionado_inactivo_conserva_acceso_e_historial(): void
+    {
+        $this->grupo->forceFill(['estado' => 'abierta'])->save();
+        $edicion = $this->grupo->edicion;
+        $edicion->forceFill(['modalidad' => 'autogestionado'])->save();
+        $curso = $edicion->curso;
+        $inscripcion = $this->enrollment();
+        $entrega = $this->submission($inscripcion);
+        $constancia = $this->certificate($inscripcion);
+        $requisito = Requisito::forceCreate([
+            'institucion_id' => $this->institucion->id, 'nombre' => 'Requisito de prueba', 'requiere_documento' => true,
+        ]);
+        DB::table('curso_requisito')->insert([
+            'curso_id' => $curso->id, 'requisito_id' => $requisito->id, 'obligatorio' => false,
+        ]);
+        $evidencia = EvidenciaRequisito::forceCreate([
+            'participante_id' => $this->participante->id, 'requisito_id' => $requisito->id, 'curso_id' => $curso->id,
+            'ruta' => 'fixtures/evidencia.pdf', 'formato' => 'pdf', 'bytes' => 120, 'estado' => 'validado',
+        ]);
+        $historial = [$inscripcion->fresh(), $entrega->fresh(), $constancia->fresh(), $evidencia->fresh()];
+        $this->post($this->url('grupos', '/'.$this->grupo->id.'/desactivar'), self::BAJA)->assertSessionHasNoErrors();
+        $this->actingAs($this->participant()->usuario)
+            ->post('/cursos/'.$this->grupo->edicion->curso_id.'/grupos/'.$this->grupo->id.'/inscripcion', ['confirmacion' => '1'])
+            ->assertSessionHasErrors('grupo');
+        $this->actingAs($this->admin);
+        foreach (['ediciones' => $edicion, 'cursos' => $curso, 'categorias' => $curso->categoria] as $tipo => $registro) {
+            $url = $this->url($tipo, '/'.$registro->id);
+            $this->post($url.'/desactivar', self::BAJA)->assertRedirect($url);
+        }
+        $this->actingAs($this->participante->usuario)->get('/mis-cursos/'.$inscripcion->id.'/aula')->assertOk()
+            ->assertSee('Consulta de materiales habilitada por tu inscripción confirmada');
+        $this->get('/aula/'.$inscripcion->id.'/actividades')->assertOk()->assertSee($entrega->actividad->titulo);
+        foreach ($historial as $registro) {
+            self::assertSame($registro->getAttributes(), $registro->fresh()->getAttributes());
+        }
+        $this->assertDatabaseCount('inscripciones', 1);
+    }
+
+    public function test_inactivos_protegen_la_oferta_y_el_contenido_sin_inscripciones(): void
+    {
+        config(['operacion.requisitos_documentales' => true]);
+        $edicion = $this->grupo->edicion;
+        $curso = $edicion->curso;
+        $categoria = $curso->categoria;
+        foreach (['grupos' => $this->grupo, 'ediciones' => $edicion, 'cursos' => $curso, 'categorias' => $categoria] as $tipo => $registro) {
+            $registro->forceFill(['estado' => 'inactiva'])->save();
+            $this->put($this->url($tipo, '/'.$registro->id), $this->datos($tipo))->assertSessionHasErrors('estado');
+            if ($tipo !== 'categorias') {
+                $this->post($this->url($tipo, '/'.$registro->id.'/publicar'))->assertSessionHasErrors('estado');
+            }
+        }
+        foreach (['cursos' => 'categoria_id', 'ediciones' => 'curso_id', 'grupos' => 'edicion_id'] as $tipo => $campo) {
+            $id = $this->datos($tipo)[$campo];
+            $this->get($this->url($tipo, '/crear'))->assertOk()
+                ->assertViewHas('padres', fn ($padres) => ! $padres->contains('id', $id));
+            $this->post($this->url($tipo), $this->datos($tipo))->assertSessionHasErrors($campo);
+        }
+        $this->post($this->url('cursos', '/'.$curso->id.'/requisitos'), [
+            'nombre' => 'Requisito nuevo', 'descripcion' => 'Descripción del requisito', 'requiere_documento' => true, 'obligatorio' => true,
+        ])->assertSessionHasErrors('requisito');
+        $modulos = $this->url('cursos', '/'.$curso->id.'/contenido/modulos');
+        $datos = ['titulo' => 'Módulo de seguimiento', 'orden' => 1, 'obligatorio' => true];
+        $this->post($modulos, $datos)->assertSessionHasErrors('contenido');
+        $inscripcion = $this->enrollment();
+        $this->post($modulos, $datos)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('modulos_curso', ['curso_id' => $curso->id, 'titulo' => $datos['titulo']]);
+        $this->submission($inscripcion);
+        $this->post($modulos, array_replace($datos, ['orden' => 2]))->assertSessionHasErrors('contenido');
+        $this->assertDatabaseCount('requisitos', 0);
     }
 }

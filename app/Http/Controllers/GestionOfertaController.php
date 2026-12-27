@@ -28,7 +28,7 @@ class GestionOfertaController extends Controller
     public function index(Request $request)
     {
         [$institucion, $tipo] = $this->contexto($request);
-        $filtros = $request->validate(['q' => ['nullable', 'string', 'max:180'], 'estado' => ['nullable', Rule::in(['activa', 'borrador', 'publicado', 'abierta'])]]);
+        $filtros = $request->validate(['q' => ['nullable', 'string', 'max:180'], 'estado' => ['nullable', Rule::in(['activa', 'borrador', 'publicado', 'abierta', 'inactiva'])]]);
         $registros = $this->oferta->consulta($tipo, $institucion->id)
             ->when($filtros['q'] ?? null, fn ($q, $texto) => $q->where(match ($tipo) {
                 'categorias' => 'nombre', 'cursos' => 'titulo', 'ediciones' => 'clave', 'grupos' => 'codigo',
@@ -50,13 +50,14 @@ class GestionOfertaController extends Controller
         $soloLectura = (bool) $request->route('solo_lectura', false);
         $puedeEditar = ! $registro || $this->oferta->editable($tipo, $registro);
         $editable = $puedeEditar && ! $soloLectura;
+        $puedeDesactivar = $soloLectura && $this->oferta->estadoDesactivable($tipo, $registro);
         $cursoPublicado = $tipo === 'cursos' && $registro?->estado === config('operacion.publicacion.cursos');
         $camposCurso = $cursoPublicado ? $this->oferta->camposGeneralesCurso($registro) : null;
         $datos = $registro ? $this->oferta->datosDe($tipo, $registro) : [];
         $padres = match ($tipo) {
             'cursos' => $this->oferta->consulta('categorias', $institucion->id)->where('estado', 'activa')->get(),
-            'ediciones' => $this->oferta->consulta('cursos', $institucion->id)->get(),
-            'grupos' => $this->oferta->consulta('ediciones', $institucion->id)->get(),
+            'ediciones' => $this->oferta->consulta('cursos', $institucion->id)->when(! $registro, fn ($q) => $q->where('estado', '!=', 'inactiva'))->get(),
+            'grupos' => $this->oferta->consulta('ediciones', $institucion->id)->when(! $registro, fn ($q) => $q->where('estado', '!=', 'inactiva'))->get(),
             default => collect(),
         };
 
@@ -83,7 +84,7 @@ class GestionOfertaController extends Controller
             }
         }
 
-        $vista = view('gestion.formulario', compact('institucion', 'tipo', 'registro', 'editable', 'datos', 'padres', 'soloLectura', 'puedeEditar', 'cursoPublicado', 'camposCurso', 'instructoresGrupo', 'historialInstructores', 'periodoASustituir', 'filtrosInstructores'));
+        $vista = view('gestion.formulario', compact('institucion', 'tipo', 'registro', 'editable', 'datos', 'padres', 'soloLectura', 'puedeEditar', 'puedeDesactivar', 'cursoPublicado', 'camposCurso', 'instructoresGrupo', 'historialInstructores', 'periodoASustituir', 'filtrosInstructores'));
         if ($tipo !== 'grupos' || ! $soloLectura
             || ! $request->user()->permisosEnInstitucion($institucion->id)->where('permisos.clave', 'inscripciones.gestionar')->exists()) {
             return $vista;
@@ -150,5 +151,25 @@ class GestionOfertaController extends Controller
         $this->oferta->publicar($request->user(), $institucion->id, $tipo, (int) $request->route('registro'));
 
         return redirect()->route('gestion.'.$tipo.'.index', $institucion->id)->with('status', 'Transición realizada correctamente.');
+    }
+
+    public function desactivar(Request $request): RedirectResponse
+    {
+        [$institucion, $tipo] = $this->contexto($request);
+        $datos = $request->validate([
+            'motivo' => ['required', 'string', 'max:4000'],
+            'confirmacion' => ['accepted'],
+        ], [
+            'motivo.required' => 'Escribe el motivo de la desactivación.',
+            'motivo.string' => 'El motivo debe ser texto.',
+            'motivo.max' => 'El motivo puede tener hasta 4000 caracteres.',
+            'confirmacion.accepted' => 'Confirma que deseas desactivar el registro.',
+        ]);
+
+        $registro = (int) $request->route('registro');
+        $this->oferta->desactivar($request->user(), $institucion->id, $tipo, $registro, $datos['motivo']);
+
+        return redirect()->route('gestion.'.$tipo.'.show', [$institucion->id, $registro])
+            ->with('status', 'Registro desactivado correctamente.');
     }
 }

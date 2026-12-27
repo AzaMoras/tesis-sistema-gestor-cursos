@@ -11,6 +11,7 @@
         <div><label for="estado">Estado</label><select id="estado" name="estado">
             <option value="">Todos</option>
             @foreach (['activa', 'borrador', 'publicado', 'abierta'] as $estado)<option @selected(request('estado') === $estado)>{{ $estado }}</option>@endforeach
+            <option value="inactiva" @selected(request('estado') === 'inactiva')>Inactiva</option>
         </select></div>
         <button type="submit" class="btn btn-outline">Filtrar</button>
         <a class="btn btn-outline btn-limpiar" href="{{ route('gestion.'.$tipo.'.index', $institucion->id) }}"><x-icon name="broom" :size="18" />Limpiar</a>
@@ -46,6 +47,9 @@
                     @endif
                     @if ($oferta->editable($tipo, $registro))
                         <a class="btn btn-primary" href="{{ route('gestion.'.$tipo.'.edit', [$institucion->id, $registro->id]) }}" aria-label="Editar {{ $nombreRegistro }}"><x-icon name="edit" :size="18" />Editar</a>
+                    @endif
+                    @if ($oferta->estadoDesactivable($tipo, $registro))
+                        <a class="btn btn-outline" href="{{ route('gestion.'.$tipo.'.show', [$institucion->id, $registro->id]) }}#desactivar" aria-label="Desactivar {{ $nombreRegistro }}">Desactivar</a>
                     @endif
                     @if ($tipo !== 'categorias' && $registro->estado === 'borrador')
                         <form method="POST" action="{{ route('gestion.'.$tipo.'.publish', [$institucion->id, $registro->id]) }}">
