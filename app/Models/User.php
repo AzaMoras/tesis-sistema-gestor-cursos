@@ -125,12 +125,19 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function invitaciones(): HasMany
     {
-        return $this->hasMany(InvitacionCuenta::class);
+        return $this->hasMany(InvitacionCuenta::class, 'destinatario_id')
+            ->fromSub(InvitacionCuenta::consultaConDestinatario(), 'invitaciones_cuenta');
     }
 
     public function ultimaInvitacion(): HasOne
     {
-        return $this->hasOne(InvitacionCuenta::class)->latestOfMany();
+        $posterior = InvitacionCuenta::query()->getQuery()
+            ->fromSub(InvitacionCuenta::consultaConDestinatario(), 'posterior')
+            ->selectRaw('1')
+            ->whereColumn('posterior.destinatario_id', 'invitaciones_cuenta.destinatario_id')
+            ->whereColumn('posterior.id', '>', 'invitaciones_cuenta.id');
+
+        return $this->invitaciones()->one()->whereNotExists($posterior);
     }
 
     public function bajasInstitucionales(): HasMany

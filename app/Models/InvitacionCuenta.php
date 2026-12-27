@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Query\Builder as Consulta;
 
 final class InvitacionCuenta extends Model
 {
-    public const CAMPOS_PANEL = ['invitaciones_cuenta.id', 'invitaciones_cuenta.user_id', 'asignacion_id', 'expira_en', 'revocada_at', 'enviada_at'];
+    public const CAMPOS_PANEL = ['invitaciones_cuenta.id', 'invitaciones_cuenta.destinatario_id', 'asignacion_id', 'expira_en', 'revocada_at', 'enviada_at'];
 
     protected $table = 'invitaciones_cuenta';
 
@@ -29,6 +31,24 @@ final class InvitacionCuenta extends Model
     public function asignacion(): BelongsTo
     {
         return $this->belongsTo(UsuarioRol::class, 'asignacion_id');
+    }
+
+    public static function consultaConDestinatario(): Consulta
+    {
+        return (new self)->newModelQuery()->getQuery()
+            ->leftJoin('usuario_rol as origen_invitacion', 'origen_invitacion.id', '=', 'invitaciones_cuenta.asignacion_id')
+            ->select('invitaciones_cuenta.*')
+            ->selectRaw('COALESCE(invitaciones_cuenta.user_id, origen_invitacion.user_id) as destinatario_id');
+    }
+
+    public function scopeDestinatarioDirecto(Builder $consulta, int $usuario): Builder
+    {
+        return $consulta->where('invitaciones_cuenta.user_id', $usuario);
+    }
+
+    public function scopeDestinatarioInstitucional(Builder $consulta, int $usuario): Builder
+    {
+        return $consulta->whereIn('invitaciones_cuenta.asignacion_id', UsuarioRol::query()->select('id')->where('user_id', $usuario));
     }
 
     public function disponible(): bool
