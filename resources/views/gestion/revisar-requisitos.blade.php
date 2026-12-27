@@ -3,12 +3,14 @@
 
 @section('gestion')
     <form method="GET" class="gestion-filtros">
-        <label for="estado">Estado</label>
-        <select name="estado" id="estado">
-            @foreach (['pendiente', 'validado', 'rechazado'] as $valor)
-                <option value="{{ $valor }}" @selected($estado === $valor)>{{ ucfirst($valor) }}</option>
-            @endforeach
-        </select>
+        <div>
+            <label for="estado">Estado</label>
+            <select name="estado" id="estado">
+                @foreach (['pendiente', 'validado', 'rechazado'] as $valor)
+                    <option value="{{ $valor }}" @selected($estado === $valor)>{{ ucfirst($valor) }}</option>
+                @endforeach
+            </select>
+        </div>
         <button type="submit" class="btn btn-outline">Filtrar</button>
     </form>
     <ul class="gestion-lista">

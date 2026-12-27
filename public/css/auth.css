@@ -4,7 +4,7 @@
 .auth-card p+p{margin-top:16px}
 .auth-form{display:grid;gap:22px;margin-top:28px}
 .auth-form label{display:block;font-weight:700;margin-bottom:8px}
-.auth-form input{width:100%;min-width:0;min-height:46px;padding:10px 12px;border:1px solid var(--muted);border-radius:8px;background:var(--page);color:var(--evergreen)}
+.auth-form input:not(:where([type="checkbox"],[type="radio"])){width:100%;min-width:0;min-height:46px;padding:10px 12px;border:1px solid var(--muted);border-radius:8px;background:var(--page);color:var(--evergreen)}
 .auth-form input:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .auth-form button{cursor:pointer}
 .auth-errors{padding:16px;border:2px solid currentColor;border-radius:8px}

@@ -11,6 +11,36 @@
 @media(max-width:760px){.container{width:min(100% - 30px,1160px)}.public-nav{min-height:65px}.desktop-links{display:none}.public-mobile-menu{display:block}.hero-section{padding:55px 0}.hero-grid{grid-template-columns:1fr}.hero-preview{max-width:510px;transform:none}.hero-section h1{font-size:39px}.feature-grid{grid-template-columns:1fr}.cta-section{display:block;padding:25px}.cta-section .status-chip{margin-top:19px;white-space:normal}.footer-grid{grid-template-columns:1fr 1fr;gap:26px}.catalog-layout{grid-template-columns:1fr}.filter-panel{display:none}.app-shell{display:block}.app-sidebar{display:none}.app-topbar{min-height:85px;padding:17px}.app-topbar h1{font-size:19px}.account-chip span:last-child{display:none}.dashboard-content{padding:18px 15px 44px}.mobile-menu{display:block;border-bottom:1px solid var(--line);background:#fff;padding:10px 16px}.mobile-menu>summary{cursor:pointer;display:flex;gap:9px;align-items:center;font-size:13px;font-weight:700;list-style:none}.mobile-menu summary::-webkit-details-marker{display:none}.mobile-menu-inner{margin-top:12px;background:var(--evergreen);border-radius:10px;padding:10px}.metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel-welcome{padding:24px}.panel-welcome h2{font-size:20px}.round-illustration{width:52px;height:52px}.course-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:510px){.course-grid,.footer-grid,.metrics-grid{grid-template-columns:1fr}.hero-section h1{font-size:33px}.hero-lead{font-size:14px}.hero-mini-stats{gap:12px}.preview-course{padding:19px}.section-space{padding-block:49px}.section-heading h2{font-size:25px}.panel-welcome{align-items:flex-start}.round-illustration{width:43px;height:43px}.round-illustration svg{width:23px;height:23px}.status-chip{white-space:normal}.results-heading{align-items:flex-start;flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+/*
+ * Base de elementos. El reset de Tailwind (capa base de app.css) deja los títulos sin tamaño
+ * ni peso, las listas sin viñetas y los campos sin borde. Con :where() la especificidad es
+ * cero: estas reglas reponen lo que falta y cualquier clase existente las sustituye.
+ */
+:where(.sitio-publico) :where(h1, h2, h3, h4) { font-weight: 800; margin-bottom: 12px; }
+:where(.sitio-publico) :where(h1) { font-size: clamp(26px, 4vw, 36px); }
+:where(.sitio-publico) :where(h2) { font-size: 1.35rem; }
+:where(.sitio-publico) :where(h3) { font-size: 1.125rem; }
+:where(.sitio-publico) :where(h4) { font-size: 1rem; }
+:where(.sitio-publico main) :where(ul:not([class]), ol:not([class])) { padding-inline-start: 1.25em; }
+:where(.sitio-publico main) :where(ul:not([class])) { list-style: disc; }
+:where(.sitio-publico main) :where(ol:not([class])) { list-style: decimal; }
+:where(.sitio-publico) :where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="submit"], [type="button"])) {
+    max-width: 100%;
+    min-height: 46px;
+    padding: 10px 12px;
+    border: 1px solid var(--muted);
+    border-radius: 8px;
+    background: var(--page);
+    color: var(--evergreen);
+}
+:where(.sitio-publico) :where(textarea) { width: 100%; }
+:where(.sitio-publico) :where(input[type="checkbox"], input[type="radio"]) {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--primary);
+    vertical-align: middle;
+}
+
 /* Landing pública y tema compartido del sitio público. */
 [hidden] { display: none !important; }
 html { scroll-padding-top: 110px; }

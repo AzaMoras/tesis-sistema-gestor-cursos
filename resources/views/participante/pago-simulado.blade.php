@@ -1,6 +1,10 @@
 @extends('layouts.sitio-publico')
 @section('titulo', 'Pago simulado')
 
+@push('estilos')
+    <link rel="stylesheet" href="{{ asset('css/auth.css') }}">
+@endpush
+
 @section('contenido')
     <section class="container catalogo-contenido" aria-labelledby="pago-titulo">
         <p><a href="{{ route('mis-cursos') }}">Volver a Mis cursos</a></p>
