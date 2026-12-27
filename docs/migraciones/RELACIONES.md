@@ -41,6 +41,8 @@ Está prohibido trasladar una categoría de curso a otra institución, también 
 
 `actividades.curso_id` conserva su FK y solo se registra cuando `modulo_id` y `grupo_id` están vacíos. Con ambas referencias presentes, el módulo y la edición del grupo deben pertenecer al mismo curso. La migración comprueba las correspondencias, incluidas las bajas lógicas, antes de vaciar los valores redundantes. Los disparadores rechazan actividades sin pertenencia, referencias redundantes y cambios en módulos, grupos o ediciones que trasladarían actividades ya vinculadas. Los identificadores se conservan para entregas, evaluaciones y constancias.
 
+`Curso::actividades()` se usa para consultas, incluidas `whereHas` y `withCount`. La relación obtiene `curso_resuelto_id` de una subconsulta que reúne las actividades directas, por módulo y por grupo. Para crear o modificar actividades, usa el servicio `ActividadesAcademicas`, que valida y guarda la pertenencia en el contexto correspondiente.
+
 Para revertir, pon la aplicación en mantenimiento, detén los escritores y comprueba el respaldo. Consulta `php artisan migrate:status` para identificar el lote de la migración de actividades y verifica la compatibilidad de cualquier migración posterior. Desde la versión que contiene la migración, sustituye `NUMERO_DE_LOTE` por el valor verificado y ejecuta:
 
 ```sh

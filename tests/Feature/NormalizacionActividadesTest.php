@@ -61,6 +61,9 @@ class NormalizacionActividadesTest extends TestCase
             Actividad::withTrashed()->deCurso($curso)->orderBy('id')->pluck('id')->all());
         self::assertSame([$directa, $porModulo, $porGrupo], Curso::with('actividades')->findOrFail($curso)->actividades->modelKeys());
         self::assertFalse(Actividad::query()->deCurso($otroCurso)->exists());
+        self::assertSame([$curso], Curso::whereHas('actividades', fn ($consulta) => $consulta->whereNotNull('grupo_id'))->pluck('id')->all());
+        self::assertSame([$curso => 3, $otroCurso => 0],
+            Curso::withCount('actividades')->orderBy('id')->pluck('actividades_count', 'id')->all());
 
         $this->rechaza(fn () => DB::table('actividades')->insert(['titulo' => 'Sin pertenencia', 'tipo' => 'tarea']));
         $this->rechaza(fn () => DB::table('actividades')->where('id', $directa)->update(['modulo_id' => $modulo]));
