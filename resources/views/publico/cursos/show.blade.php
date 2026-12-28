@@ -29,6 +29,34 @@
                 <div class="requisito-publico"><h3>{{ $requisito->nombre }} <span class="tag">{{ $requisito->pivot->obligatorio ? 'Obligatorio' : 'Opcional' }}</span></h3>
                     @if ($requisito->descripcion)<p class="texto-con-saltos">{{ $requisito->descripcion }}</p>@endif
                     @if ($requisito->requiere_documento)<p>Este requisito requiere evidencia documental y revisión institucional.</p>@endif
+                    @if ($requisito->internos->isNotEmpty())
+                        <p>Basta con cumplir una de las siguientes alternativas de acreditación interna en una misma inscripción de origen.</p>
+                        <ul>
+                            @foreach ($requisito->internos as $alternativa)
+                                @php($edicionOrigen = $alternativa->grupo?->edicion)
+                                @php($origen = $edicionOrigen?->curso)
+                                @php($modulo = $alternativa->modulo)
+                                @if ($origen && ($modulo === null || (int) $modulo->curso_id === (int) $origen->id))
+                                    <li>
+                                        Acreditación interna de {{ $origen->titulo }} · Edición {{ $edicionOrigen->clave }}
+                                        · Grupo {{ $alternativa->grupo->codigo }} · {{ $modulo ? 'Módulo '.$modulo->titulo : 'Curso completo' }}
+                                        <ul>
+                                            @foreach ($alternativa->versiones->groupBy('actividad_id') as $aceptadas)
+                                                @php($actividad = $aceptadas->first()->actividad)
+                                                @continue(! $actividad || (int) $actividad->grupo_id !== (int) $alternativa->grupo_origen_id)
+                                                <li>{{ $actividad->titulo }} · Revisiones aceptadas {{ $aceptadas->pluck('id')->join(', ') }}</li>
+                                            @endforeach
+                                        </ul>
+                                    </li>
+                                @else
+                                    <li>Acreditación interna con revisión de la configuración institucional pendiente.</li>
+                                @endif
+                            @endforeach
+                        </ul>
+                        @if (array_key_exists($requisito->id, $cumplimientoInterno))
+                            <p>{{ $cumplimientoInterno[$requisito->id] ? 'Cumples este requisito.' : 'Todavía no cumples este requisito.' }}</p>
+                        @endif
+                    @endif
                 </div>
             @empty
                 <p>No hay requisitos publicados para este curso.</p>

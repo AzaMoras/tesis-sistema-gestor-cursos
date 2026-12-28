@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Requisito extends Model
 {
@@ -33,6 +34,11 @@ class Requisito extends Model
         return $this->belongsToMany(Curso::class, 'curso_requisito', 'requisito_id', 'curso_id')
             ->using(CursoRequisito::class)
             ->withPivot('obligatorio');
+    }
+
+    public function internos(): HasMany
+    {
+        return $this->hasMany(RequisitoInterno::class, 'requisito_id')->orderBy('id');
     }
 
     public function participantes(): BelongsToMany

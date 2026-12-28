@@ -28,6 +28,10 @@ Route::middleware(['auth:web', 'cuenta.activa'])->group(function (): void {
         ->controller(RequisitoInscripcionController::class)->group(function (): void {
             Route::get('/cursos/{curso}/requisitos', 'configurar')->whereNumber('curso')->name('curso');
             Route::post('/cursos/{curso}/requisitos', 'agregar')->whereNumber('curso')->name('agregar');
+            Route::post('/cursos/{curso}/requisitos/{requisito}/alternativas', 'agregarAlternativa')
+                ->whereNumber(['curso', 'requisito'])->name('alternativas.agregar');
+            Route::post('/cursos/{curso}/requisitos/{requisito}/alternativas/{alternativa}/versiones', 'autorizarRevisiones')
+                ->whereNumber(['curso', 'requisito', 'alternativa'])->name('alternativas.versiones');
             Route::get('/evidencias-requisitos', 'revisarListado')->name('evidencias');
             Route::get('/evidencias-requisitos/{evidencia}/archivo', 'descargar')->whereNumber('evidencia')->name('archivo');
             Route::post('/evidencias-requisitos/{evidencia}/revision', 'revisar')->whereNumber('evidencia')->name('revision');

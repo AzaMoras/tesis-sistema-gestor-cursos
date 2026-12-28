@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Inactivo;
+use App\Services\AcreditacionesInternas;
 use App\Services\CatalogoCursosService;
 use App\Services\InscripcionService;
 use App\Services\Soporte\RetornoInscripcion;
@@ -35,12 +37,22 @@ class CatalogoCursosController extends Controller
         ]);
     }
 
-    public function show(Request $request, string $curso, InscripcionService $inscripciones): View
+    public function show(Request $request, string $curso, InscripcionService $inscripciones, AcreditacionesInternas $acreditaciones): View
     {
         $id = filter_var($curso, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         abort_if($id === false, 404);
 
         $registro = $this->catalogo->detalle($id);
+        $cumplimientoInterno = [];
+        $usuario = $request->user();
+        $internos = $registro->requisitos->filter(fn ($requisito) => $requisito->internos->isNotEmpty());
+        if ($internos->isNotEmpty() && $usuario?->estado_cuenta === 'activa'
+            && (! config('auth.verification.enabled') || $usuario->hasVerifiedEmail())
+            && $usuario->participante && ! Inactivo::suspensionesDeAcceso($registro->institucion_id, $usuario->id)->exists()) {
+            foreach ($internos as $requisito) {
+                $cumplimientoInterno[$requisito->id] = $acreditaciones->comprobar($requisito, $registro, $usuario->participante) !== null;
+            }
+        }
         $opciones = [];
         foreach ($registro->ediciones as $edicion) {
             $edicion->setRelation('curso', $registro);
@@ -51,7 +63,8 @@ class CatalogoCursosController extends Controller
             }
         }
 
-        return view('publico.cursos.show', ['curso' => $registro, 'catalogo' => $this->catalogo, 'opciones' => $opciones]);
+        return view('publico.cursos.show', ['curso' => $registro, 'catalogo' => $this->catalogo,
+            'opciones' => $opciones, 'cumplimientoInterno' => $cumplimientoInterno]);
     }
 
     public function acceso(Request $request, string $curso, RetornoInscripcion $retorno): RedirectResponse

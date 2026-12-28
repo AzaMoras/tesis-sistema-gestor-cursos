@@ -11,11 +11,11 @@ use App\Models\User;
 use App\Notifications\AvisoAcademico;
 use App\Services\Soporte\AuditoriaService;
 use App\Services\Soporte\AutorizacionInstitucional;
+use App\Services\Soporte\CriteriosAcreditacion;
 use App\Services\Soporte\PdfConstancia;
 use App\Services\Soporte\ReglasOperacion;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -25,7 +25,7 @@ final class ConstanciaService
         private readonly AutorizacionInstitucional $acceso,
         private readonly EvaluacionService $evaluaciones,
         private readonly ReglasOperacion $reglas,
-        private readonly VigenciaAccesoService $vigencia,
+        private readonly CriteriosAcreditacion $criterios,
         private readonly AuditoriaService $auditoria,
     ) {}
 
@@ -109,7 +109,7 @@ final class ConstanciaService
         $minimo = $edicion->calificacion_minima;
         $modulos = [];
         foreach ($actividades as $modulo) {
-            $modulos[] = ['titulo' => $modulo->titulo] + $this->resultadoModulo($modulo->actividades, $resultados, $inscripcion, $minimo);
+            $modulos[] = ['titulo' => $modulo->titulo] + $this->criterios->resultadoModulo($modulo->actividades, $resultados, $inscripcion, $minimo);
         }
         $completo = $modulos !== [] && collect($modulos)->every('acreditado', true);
         $motivos = [];
@@ -121,13 +121,7 @@ final class ConstanciaService
         }
         $asistencia = null;
         if ($edicion->modalidad === 'acompanada' && $edicion->asistencia_minima > 0) {
-            $sesiones = $grupo->sesiones()->where('estado', 'realizada')->where('fin_at', '<=', now())->get()
-                ->filter(fn ($sesion) => $this->vigencia->eraElegible($inscripcion, $edicion->curso->institucion_id, $sesion->inicio_at));
-            if ($sesiones->isNotEmpty()) {
-                $presentes = $inscripcion->asistencias()->whereIn('sesion_id', $sesiones->modelKeys())
-                    ->where('estado', 'presente')->where('fecha_registro', '<=', now())->count();
-                $asistencia = 100 * $presentes / $sesiones->count();
-            }
+            $asistencia = $this->criterios->porcentajeAsistencia($inscripcion, $edicion->curso->institucion_id);
             if ($asistencia === null || $asistencia < $edicion->asistencia_minima) {
                 $motivos[] = 'Falta cumplir el mínimo de asistencia en las sesiones realizadas durante la vigencia.';
             }
@@ -166,41 +160,13 @@ final class ConstanciaService
         return $entregas->contains(function ($intentos) use ($actividades, $nueva, $minimo): bool {
             $inscripcion = $intentos->first()->inscripcion;
             $resultados = $intentos->groupBy('actividad_id');
-            if (! $this->resultadoModulo($actividades, $resultados, $inscripcion, $minimo)['acreditado']) {
+            if (! $this->criterios->resultadoModulo($actividades, $resultados, $inscripcion, $minimo)['acreditado']) {
                 return false;
             }
-            $calificacion = $this->mejorCalificacion($resultados->get($nueva->id, collect()), $inscripcion);
+            $calificacion = $this->criterios->mejorCalificacion($resultados->get($nueva->id, collect()), $inscripcion);
 
             return $calificacion === null || $calificacion < $minimo;
         });
-    }
-
-    private function resultadoModulo(Collection $actividades, Collection $resultados, Inscripcion $inscripcion, ?string $minimo): array
-    {
-        $finales = $actividades->where('tipo', 'final');
-        $final = $finales->count() === 1 ? $finales->first() : null;
-        $calificacion = $final ? $this->mejorCalificacion($resultados->get($final->id, collect()), $inscripcion) : null;
-        $obligatorias = $actividades->filter(fn ($actividad) => $actividad->tipo !== 'final' && $actividad->esObligatoria());
-        $acreditado = $minimo !== null && $calificacion !== null && $calificacion >= $minimo
-            && $obligatorias->every(function ($actividad) use ($resultados, $inscripcion, $minimo): bool {
-                $mejor = $this->mejorCalificacion($resultados->get($actividad->id, collect()), $inscripcion);
-
-                return $mejor !== null && $mejor >= $minimo;
-            });
-
-        return compact('calificacion', 'acreditado');
-    }
-
-    private function mejorCalificacion(Collection $entregas, Inscripcion $inscripcion): ?float
-    {
-        $mejor = $entregas->filter(fn ($entrega) => $entrega->numero_intento > 0 && $inscripcion->fecha_inscripcion
-            && $entrega->fecha_entrega->gte($inscripcion->fecha_inscripcion) && $entrega->evaluacion
-            && $entrega->evaluacion->fecha_evaluacion->gte($entrega->fecha_entrega)
-            && $entrega->evaluacion->fecha_evaluacion->lte(now())
-            && $entrega->evaluacion->calificacion >= 0 && $entrega->evaluacion->calificacion <= 100)
-            ->max('evaluacion.calificacion');
-
-        return $mejor === null ? null : (float) $mejor;
     }
 
     public function emitir(User $actor, int $institucion, int $grupo, int $id): Constancia

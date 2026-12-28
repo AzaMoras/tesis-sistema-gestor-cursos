@@ -12,6 +12,7 @@ use App\Models\Requisito;
 use App\Models\User;
 use App\Services\Soporte\AuditoriaService;
 use App\Services\Soporte\AutorizacionInstitucional;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -33,11 +34,11 @@ final class RequisitosInscripcionService
         private readonly AutorizacionInstitucional $acceso,
         private readonly AuditoriaService $auditoria,
         private readonly CatalogoCursosService $catalogo,
+        private readonly AcreditacionesInternas $acreditaciones,
     ) {}
 
     public function cursoEditable(User $actor, int $institucion, int $id): Curso
     {
-        abort_unless(config('operacion.requisitos_documentales') === true, 404);
         $this->oferta->autorizar($actor, $institucion);
 
         return $this->oferta->consulta('cursos', $institucion)->findOrFail($id);
@@ -45,15 +46,28 @@ final class RequisitosInscripcionService
 
     public function agregar(User $actor, int $institucion, int $id, array $datos): Requisito
     {
+        $this->oferta->autorizar($actor, $institucion);
+
         return DB::transaction(function () use ($actor, $institucion, $id, $datos): Requisito {
+            Institucion::where('estado', 'activa')->whereKey($institucion)->lockForUpdate()->firstOrFail();
             $this->oferta->autorizar($actor, $institucion);
-            Institucion::whereKey($institucion)->lockForUpdate()->firstOrFail();
             $curso = $this->oferta->consulta('cursos', $institucion)->lockForUpdate()->findOrFail($id);
             if ($curso->estado === 'inactiva') {
                 throw ValidationException::withMessages(['requisito' => 'No puedes añadir requisitos a un curso inactivo.']);
             }
             if ($this->oferta->tieneInscripciones($curso, true)) {
                 throw ValidationException::withMessages(['requisito' => 'El curso ya tiene historial de inscripciones. Sus requisitos quedan protegidos.']);
+            }
+            $grupoOrigen = $datos['grupo_origen_id'] ?? null;
+            $moduloOrigen = $datos['modulo_origen_id'] ?? null;
+            if (($grupoOrigen !== null && $datos['requiere_documento']) || ($grupoOrigen === null && $moduloOrigen !== null)) {
+                throw ValidationException::withMessages(['grupo_origen_id' => 'Selecciona un origen interno sin evidencia documental o usa la revisión de documentos.']);
+            }
+            if ($grupoOrigen === null && $datos['requiere_documento']) {
+                abort_unless(config('operacion.requisitos_documentales') === true, 404);
+            }
+            if ($grupoOrigen === null && $datos['obligatorio'] && ! $datos['requiere_documento']) {
+                throw ValidationException::withMessages(['requiere_documento' => 'Un requisito obligatorio necesita una vía de validación disponible.']);
             }
             $requisito = Requisito::forceCreate([
                 'institucion_id' => $institucion, 'nombre' => $datos['nombre'],
@@ -62,9 +76,55 @@ final class RequisitosInscripcionService
             DB::table('curso_requisito')->insert([
                 'curso_id' => $curso->id, 'requisito_id' => $requisito->id, 'obligatorio' => $datos['obligatorio'],
             ]);
-            $this->auditoria->registrar($actor, $institucion, 'requisitos.configurar', $requisito, ['curso_id' => $curso->id]);
+            $detalles = ['curso_id' => $curso->id];
+            if ($grupoOrigen !== null) {
+                $detalles += $this->acreditaciones->agregarOrigen($requisito, $curso, $grupoOrigen, $moduloOrigen);
+            }
+            $this->auditoria->registrar($actor, $institucion, 'requisitos.configurar', $requisito, $detalles);
 
             return $requisito;
+        }, 3);
+    }
+
+    public function agregarAlternativa(User $actor, int $institucion, int $curso, int $requisito, array $datos): void
+    {
+        $this->ampliar($actor, $institucion, $curso, $requisito, 'requisitos.agregar_alternativa', $datos['motivo'],
+            fn (Curso $destino, Requisito $registro) => $this->acreditaciones->agregarOrigen(
+                $registro, $destino, $datos['grupo_origen_id'], $datos['modulo_origen_id'] ?? null
+            ));
+    }
+
+    public function autorizarRevisiones(User $actor, int $institucion, int $curso, int $requisito, int $alternativa, array $datos): void
+    {
+        $this->ampliar($actor, $institucion, $curso, $requisito, 'requisitos.autorizar_revisiones', $datos['motivo'],
+            function (Curso $destino, Requisito $registro) use ($alternativa, $datos): array {
+                $origen = $registro->internos()->lockForUpdate()->findOrFail($alternativa);
+                $nuevas = $this->acreditaciones->autorizarRevisiones($registro, $destino, $origen, $datos['actividad_version_ids']);
+
+                return $nuevas === [] ? [] : ['alternativa_id' => $origen->id, 'versiones' => $nuevas];
+            });
+    }
+
+    private function ampliar(User $actor, int $institucion, int $curso, int $requisito, string $accion, string $motivo, Closure $operacion): void
+    {
+        $this->oferta->autorizar($actor, $institucion);
+        DB::transaction(function () use ($actor, $institucion, $curso, $requisito, $accion, $motivo, $operacion): void {
+            Institucion::where('estado', 'activa')->whereKey($institucion)->lockForUpdate()->firstOrFail();
+            $this->oferta->autorizar($actor, $institucion);
+            $destino = $this->oferta->consulta('cursos', $institucion)->lockForUpdate()->findOrFail($curso);
+            $registro = $destino->requisitos()->where('requisitos.institucion_id', $institucion)
+                ->where('requisitos.estado', 'activo')->where('requisitos.requiere_documento', false)
+                ->lockForUpdate()->findOrFail($requisito);
+            if ($destino->estado === 'inactiva' || ! $registro->internos()->sharedLock()->first()) {
+                throw ValidationException::withMessages(['requisito' => 'Solo se pueden ampliar requisitos internos de cursos activos.']);
+            }
+
+            $detalles = $operacion($destino, $registro);
+            if ($detalles !== []) {
+                $this->auditoria->registrar($actor, $institucion, $accion, $registro, [
+                    'curso_id' => $destino->id, 'motivo' => $motivo,
+                ] + $detalles);
+            }
         }, 3);
     }
 
