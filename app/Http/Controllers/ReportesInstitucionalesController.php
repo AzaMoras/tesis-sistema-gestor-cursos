@@ -17,7 +17,7 @@ final class ReportesInstitucionalesController extends Controller
         $alcance = $institucion?->id ?? $request->integer('institucion_filtro') ?: null;
         $consultas = [
             'inscripciones' => ['Inscripciones por curso, grupo y estado', 'total', ['curso' => 'Curso', 'grupo' => 'Grupo', 'estado' => 'Estado', 'total' => 'Inscripciones']],
-            'ocupacion' => ['Ocupación actual', 'ocupados', ['curso' => 'Curso', 'grupo' => 'Grupo', 'cupo_maximo' => 'Capacidad', 'ocupados' => 'Ocupados', 'disponibles' => 'Disponibles']],
+            'ocupacion' => ['Ocupación actual', 'ocupados', ['curso' => 'Curso', 'grupo' => 'Grupo', 'estado' => 'Estado del grupo', 'cupo_maximo' => 'Capacidad', 'ocupados' => 'Ocupados', 'disponibles' => 'Disponibles']],
             'pagos' => ['Pagos por estado', 'total', ['estado' => 'Estado', 'moneda' => 'Moneda', 'total' => 'Registros', 'importe' => 'Importe registrado']],
             'avance' => ['Participantes y avance registrado', 'entregas', ['curso' => 'Curso', 'participantes' => 'Personas', 'entregas' => 'Entregas', 'evaluaciones' => 'Evaluaciones', 'constancias' => 'Constancias emitidas']],
             'oferta' => ['Oferta por institución, modalidad y estado', 'ediciones', ['institucion' => 'Institución', 'modalidad' => 'Modalidad', 'estado' => 'Estado de edición', 'cursos' => 'Cursos', 'ediciones' => 'Ediciones', 'grupos' => 'Grupos']],
