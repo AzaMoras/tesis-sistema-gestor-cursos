@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 
 class ActividadVersion extends Model
@@ -17,6 +18,11 @@ class ActividadVersion extends Model
             'obligatoria' => 'boolean', 'puntaje_maximo' => 'decimal:2', 'ponderacion' => 'decimal:2',
             'intentos_maximos' => 'integer', 'plazo_dias' => 'integer', 'minutos' => 'integer', 'publicada_at' => 'datetime',
         ];
+    }
+
+    public function actividad(): BelongsTo
+    {
+        return $this->belongsTo(Actividad::class)->withTrashed();
     }
 
     /** Las claves son IDs de preguntas; las opciones se numeran dentro de cada pregunta. */

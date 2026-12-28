@@ -23,7 +23,7 @@ En MariaDB 11.8.9 aislada se aplicaron las 50 migraciones existentes. `migrate`,
 
 Las salidas de las ejecuciones y sus huellas SHA-256 se conservaron localmente en `backups/issue-41-evidencias-7ca44b3/`, ignorado por Git. El Bloque 3 de la Issue #65 ya está integrado en `7ca44b3`, la revisión auditada. Sus dependencias funcionales y la justificación del esquema vigente se documentan más abajo. [Issue #65](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/issues/65)
 
-**TA-06 queda pendiente de desarrollo.** Corresponde al reconocimiento automático de una acreditación interna del mismo participante, con la versión y los criterios aplicables al prerrequisito. El flujo documental verificado resuelve el caso de evidencia externa mediante revisión humana autorizada. [TA-06 y TA-07](CRITERIOS_ACEPTACION_Y_PRUEBAS.md) · [RN-CUR-03](REGLAS_NEGOCIO_V2.md) · [DP-03](DECISIONES_PRODUCTO_V2.md)
+El reconocimiento automático de acreditaciones internas permite autorizar grupos de origen alternativos y revisiones compatibles. La comprobación usa una sola inscripción de origen confirmada del titular. [TA-06](TA_06_ACREDITACIONES_INTERNAS.md)
 
 ## Dependencias funcionales · Issue #65, Bloque 3
 

@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActividadVersion;
 use App\Models\EvidenciaRequisito;
 use App\Models\Institucion;
+use App\Services\AcreditacionesInternas;
 use App\Services\RequisitosInscripcionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -16,11 +17,28 @@ final class RequisitoInscripcionController extends Controller
 {
     public function __construct(private readonly RequisitosInscripcionService $servicio) {}
 
-    public function configurar(Request $request, Institucion $institucion, int $curso): View
+    public function configurar(Request $request, Institucion $institucion, int $curso, AcreditacionesInternas $acreditaciones): View
     {
         $registro = $this->servicio->cursoEditable($request->user(), $institucion->id, $curso);
+        $registro->load(['requisitos' => fn ($consulta) => $consulta
+            ->where('requisitos.institucion_id', $institucion->id)
+            ->withCount(['cursos' => fn ($cursos) => $cursos->withTrashed()])
+            ->with([
+                'internos.grupo.edicion' => fn ($edicion) => $edicion->withTrashed(),
+                'internos.grupo.edicion.curso' => fn ($origen) => $origen->withTrashed()->deInstitucion($institucion->id),
+                'internos.modulo',
+                'internos.versiones.actividad',
+            ])]);
+        $actividades = $registro->requisitos->flatMap->internos->flatMap->versiones->pluck('actividad_id')->unique();
+        $revisiones = ActividadVersion::whereIn('actividad_id', $actividades)->where('publicada_at', '<=', now())
+            ->orderBy('publicada_at')->orderBy('id')->get(['id', 'actividad_id', 'publicada_at'])->groupBy('actividad_id');
 
-        return view('gestion.requisitos-curso', ['institucion' => $institucion, 'curso' => $registro->load('requisitos')]);
+        return view('gestion.requisitos-curso', [
+            'institucion' => $institucion,
+            'curso' => $registro,
+            'gruposOrigen' => $acreditaciones->gruposConfigurables($registro),
+            'revisiones' => $revisiones,
+        ]);
     }
 
     public function agregar(Request $request, Institucion $institucion, int $curso): RedirectResponse
@@ -31,13 +49,40 @@ final class RequisitoInscripcionController extends Controller
             'descripcion' => ['required', 'string', 'max:4000'],
             'requiere_documento' => ['required', 'boolean'],
             'obligatorio' => ['required', 'boolean'],
+            'grupo_origen_id' => ['nullable', 'integer', 'min:1'],
+            'modulo_origen_id' => ['nullable', 'integer', 'min:1'],
+            'requisito_id' => ['prohibited'],
+            'actividad_version_ids' => ['prohibited'],
         ]);
-        if ($datos['obligatorio'] && ! $datos['requiere_documento']) {
-            throw ValidationException::withMessages(['requiere_documento' => 'Un requisito obligatorio necesita una vía de validación disponible.']);
-        }
         $this->servicio->agregar($request->user(), $institucion->id, $curso, $datos);
 
         return redirect()->route('gestion.requisitos.curso', [$institucion, $curso])->with('status', 'Requisito incorporado al curso.');
+    }
+
+    public function agregarAlternativa(Request $request, Institucion $institucion, int $curso, int $requisito): RedirectResponse
+    {
+        $this->servicio->cursoEditable($request->user(), $institucion->id, $curso);
+        $datos = $request->validate([
+            'grupo_origen_id' => ['required', 'integer', 'min:1'],
+            'modulo_origen_id' => ['nullable', 'integer', 'min:1'],
+            'motivo' => ['required', 'string', 'max:4000'],
+        ]);
+        $this->servicio->agregarAlternativa($request->user(), $institucion->id, $curso, $requisito, $datos);
+
+        return redirect()->route('gestion.requisitos.curso', [$institucion, $curso])->with('status', 'Alternativa autorizada.');
+    }
+
+    public function autorizarRevisiones(Request $request, Institucion $institucion, int $curso, int $requisito, int $alternativa): RedirectResponse
+    {
+        $this->servicio->cursoEditable($request->user(), $institucion->id, $curso);
+        $datos = $request->validate([
+            'actividad_version_ids' => ['required', 'array', 'list'],
+            'actividad_version_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'motivo' => ['required', 'string', 'max:4000'],
+        ]);
+        $this->servicio->autorizarRevisiones($request->user(), $institucion->id, $curso, $requisito, $alternativa, $datos);
+
+        return redirect()->route('gestion.requisitos.curso', [$institucion, $curso])->with('status', 'Revisiones compatibles guardadas.');
     }
 
     public function propios(Request $request, int $curso): View

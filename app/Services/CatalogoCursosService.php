@@ -85,7 +85,14 @@ class CatalogoCursosService
         $curso->loadCount('requisitos');
         $curso->load([
             'requisitos' => fn ($q) => $q->select(['requisitos.id', 'nombre', 'descripcion', 'requiere_documento'])
-                ->where('requisitos.institucion_id', $curso->institucion_id)->where('estado', 'activo')->orderBy('nombre'),
+                ->addSelect(['requisitos.institucion_id', 'requisitos.estado'])
+                ->where('requisitos.institucion_id', $curso->institucion_id)->where('estado', 'activo')->orderBy('nombre')
+                ->with([
+                    'internos.grupo.edicion' => fn ($edicion) => $edicion->withTrashed(),
+                    'internos.grupo.edicion.curso' => fn ($origen) => $origen->withTrashed()->deInstitucion($curso->institucion_id),
+                    'internos.modulo',
+                    'internos.versiones.actividad',
+                ]),
         ]);
         $curso->loadMissing([
             // Solo el horario programado; nunca enlaces de reuniones ni datos de participantes.

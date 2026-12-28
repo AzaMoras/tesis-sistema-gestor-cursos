@@ -31,6 +31,7 @@ final class InscripcionService
         private readonly AutorizacionInstitucional $acceso,
         private readonly AuditoriaService $auditoria,
         private readonly ReglasOperacion $reglas,
+        private readonly AcreditacionesInternas $acreditaciones,
     ) {}
 
     /** Autorregistro: la pertenencia mínima solo se confirma junto con la inscripción. */
@@ -196,7 +197,7 @@ final class InscripcionService
         $rol = Rol::where('clave', 'participante')->first()
             ?? throw new DecisionOperacionPendiente('El rol de participante todavía no está habilitado.');
         $this->asignacionParticipanteDisponible($usuario, $institucion, $rol->id, false);
-        $this->exigirRequisitos($grupo, $participante, $institucion, false);
+        $this->exigirRequisitos($grupo, $participante, $institucion, DB::transactionLevel() > 0);
         if ($grupo->inscripciones()->where('participante_id', $participante->id)->lockForUpdate()->exists()) {
             throw ValidationException::withMessages(['espera' => 'Ya tienes historial de inscripción en este grupo.']);
         }
@@ -213,7 +214,7 @@ final class InscripcionService
                 $participante = $this->acceso->participante($institucionId, $participanteId);
                 $this->acceso->exigirPropietarioOPermiso($actor, $institucionId, $participante, 'inscripciones.gestionar');
                 $this->exigirApertura($grupo);
-                $this->exigirRequisitos($grupo, $participante, $institucionId);
+                $acreditaciones = $this->exigirRequisitos($grupo, $participante, $institucionId);
 
                 if ($grupo->inscripciones()->where('participante_id', $participanteId)->lockForUpdate()->first()) {
                     throw ValidationException::withMessages(['inscripcion' => 'Ya existe una inscripción de este participante al grupo, incluso si fue cancelada.']);
@@ -242,7 +243,11 @@ final class InscripcionService
                     $inscripcion->reserva_vence_at = now()->addMinutes($this->reglas->minutosDeReserva());
                 }
                 $inscripcion->save();
-                $this->auditoria->registrar($actor, $institucionId, 'inscripciones.crear', $inscripcion, ['estado' => $inscripcion->estado]);
+                $detalles = ['estado' => $inscripcion->estado];
+                if ($acreditaciones !== []) {
+                    $detalles['acreditaciones_internas'] = $acreditaciones;
+                }
+                $this->auditoria->registrar($actor, $institucionId, 'inscripciones.crear', $inscripcion, $detalles);
 
                 return $inscripcion;
             }, 3);
@@ -267,7 +272,7 @@ final class InscripcionService
             }
             $participante = $this->acceso->participante($institucionId, $inscripcion->participante_id);
             $this->exigirApertura($inscripcion->grupo, false);
-            $this->exigirRequisitos($inscripcion->grupo, $participante, $institucionId);
+            $acreditaciones = $this->exigirRequisitos($inscripcion->grupo, $participante, $institucionId);
             $this->exigirCupo($inscripcion->grupo, $inscripcion->getKey());
 
             $total = 0;
@@ -292,7 +297,8 @@ final class InscripcionService
             $inscripcion->fecha_inscripcion = now();
             $inscripcion->reserva_vence_at = null;
             $inscripcion->save();
-            $this->auditoria->registrar($actor, $institucionId, 'inscripciones.confirmar', $inscripcion);
+            $detalles = $acreditaciones === [] ? [] : ['acreditaciones_internas' => $acreditaciones];
+            $this->auditoria->registrar($actor, $institucionId, 'inscripciones.confirmar', $inscripcion, $detalles);
 
             return $inscripcion;
         }, 3);
@@ -394,16 +400,28 @@ final class InscripcionService
         }
     }
 
-    private function exigirRequisitos(Grupo $grupo, Participante $participante, int $institucionId, bool $bloquear = true): void
+    private function exigirRequisitos(Grupo $grupo, Participante $participante, int $institucionId, bool $bloquear = true): array
     {
-        $requisitos = $grupo->edicion->curso->requisitos()->wherePivot('obligatorio', true)
+        $curso = $grupo->edicion->curso;
+        $requisitos = $curso->requisitos()->wherePivot('obligatorio', true)
+            ->with(['internos' => fn ($consulta) => $consulta->when($bloquear, fn ($q) => $q->sharedLock())])
             ->when($bloquear, fn ($q) => $q->lockForUpdate())->get();
+        $acreditaciones = [];
         foreach ($requisitos as $requisito) {
             if ((int) $requisito->institucion_id !== $institucionId) {
                 throw ValidationException::withMessages(['requisitos' => 'Un requisito pertenece a otra institución.']);
             }
             if ($requisito->estado !== 'activo') {
                 throw ValidationException::withMessages(['requisitos' => 'Un requisito obligatorio necesita revisión institucional antes de inscribirte.']);
+            }
+            if ($requisito->internos->isNotEmpty()) {
+                $acreditacion = $this->acreditaciones->comprobar($requisito, $curso, $participante, $bloquear);
+                if ($acreditacion === null) {
+                    throw ValidationException::withMessages(['requisitos' => 'Te falta una acreditación interna obligatoria. Consulta los requisitos en la ficha del curso.']);
+                }
+                $acreditaciones[] = $acreditacion;
+
+                continue;
             }
             $validacion = ParticipanteRequisito::query()->where('participante_id', $participante->getKey())
                 ->where('requisito_id', $requisito->getKey())->when($bloquear, fn ($q) => $q->lockForUpdate())->first();
@@ -413,6 +431,8 @@ final class InscripcionService
                 throw ValidationException::withMessages(['requisitos' => 'Tienes requisitos obligatorios pendientes de validación institucional. Consulta los requisitos en la ficha del curso.']);
             }
         }
+
+        return $acreditaciones;
     }
 
     private function exigirCupo(Grupo $grupo, ?int $excluirInscripcion = null, bool $bloquear = true): void
