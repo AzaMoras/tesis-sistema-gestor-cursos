@@ -43,6 +43,7 @@ final class ExportacionReportesController extends Controller
             'grupo_id' => (int) $fila->grupo_id,
             'curso' => $fila->curso,
             'grupo' => $fila->grupo,
+            'estado' => $fila->estado,
             'cupo_maximo' => $fila->cupo_maximo === null ? null : (int) $fila->cupo_maximo,
             'ocupados' => (int) $fila->ocupados,
             'disponibles' => $fila->disponibles === null ? null : (int) $fila->disponibles,

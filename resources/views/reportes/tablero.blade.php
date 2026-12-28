@@ -40,7 +40,7 @@
             <button type="submit" class="btn btn-primary">Aplicar filtros</button>
         </form>
         @if ($errors->any())<ul role="alert">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>@endif
-        <p class="gestion-ayuda">Las fechas filtran inscripciones, pagos y avance por fecha de registro. Ocupación y oferta muestran el estado actual. El importe registrado no representa ingresos cobrados.</p>
+        <p class="gestion-ayuda">Las fechas filtran inscripciones, pagos y avance por fecha de registro, en horario UTC. Ocupación y oferta muestran el estado actual. Los lugares disponibles son el cupo libre de los grupos abiertos, aunque su plazo de inscripción haya terminado. Las entregas incluyen solo las enviadas. El importe registrado no representa ingresos cobrados.</p>
         <div class="panel-bloque">
             <dl class="panel-indicadores">
                 @foreach ($tablas as $tabla)

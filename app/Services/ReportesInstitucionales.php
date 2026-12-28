@@ -61,10 +61,11 @@ final class ReportesInstitucionales
         return $this->grupos($institucion, $filtros)
             ->leftJoinSub($ocupadas, 'o', 'o.grupo_id', '=', 'g.id')
             ->leftJoinSub($ofrecidas, 'w', 'w.grupo_id', '=', 'g.id')
-            ->select(['g.id as grupo_id', 'c.titulo as curso', 'g.codigo as grupo', 'g.cupo_maximo'])
+            ->select(['g.id as grupo_id', 'c.titulo as curso', 'g.codigo as grupo', 'g.estado', 'g.cupo_maximo'])
             ->selectRaw("$ocupacion AS ocupados")
-            ->selectRaw("CASE WHEN g.cupo_maximo IS NULL THEN NULL WHEN g.cupo_maximo < $ocupacion
-                THEN 0 ELSE g.cupo_maximo - $ocupacion END AS disponibles")
+            // Solo un grupo abierto ofrece lugares. Los demás conservan sus ocupados.
+            ->selectRaw("CASE WHEN g.cupo_maximo IS NULL THEN NULL WHEN g.estado <> ? OR g.cupo_maximo < $ocupacion
+                THEN 0 ELSE g.cupo_maximo - $ocupacion END AS disponibles", [config('operacion.publicacion.grupos')])
             ->orderBy('c.titulo')->orderBy('g.id');
     }
 
@@ -92,7 +93,7 @@ final class ReportesInstitucionales
 
         return $consulta->select('c.id as curso_id', 'c.titulo as curso')
             ->selectRaw("COUNT(DISTINCT i.participante_id) AS participantes,
-                COUNT(DISTINCT CASE WHEN a.id IS NOT NULL THEN en.id END) AS entregas,
+                COUNT(DISTINCT CASE WHEN a.id IS NOT NULL AND en.estado = 'enviada' THEN en.id END) AS entregas,
                 COUNT(DISTINCT CASE WHEN a.id IS NOT NULL THEN ev.id END) AS evaluaciones,
                 COUNT(DISTINCT CASE WHEN co.estado = 'emitida' THEN co.id END) AS constancias")
             ->groupBy('c.id', 'c.titulo')->orderBy('c.titulo')->orderBy('c.id');

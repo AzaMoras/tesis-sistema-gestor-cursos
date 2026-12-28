@@ -6,6 +6,7 @@ use App\Models\Actividad;
 use App\Models\Constancia;
 use App\Models\Entrega;
 use App\Models\Evaluacion;
+use App\Models\Grupo;
 use App\Models\Inscripcion;
 use App\Models\Institucion;
 use App\Models\Pago;
@@ -55,6 +56,50 @@ final class ReportesInstitucionalesTest extends InscripcionPublicaTestCase
         $this->assertSame(1, $filtro['inscripciones']['total']);
         $this->assertSame(2, $filtro['ocupacion']['total']);
         $this->get($this->ruta().'?curso=999')->assertOk()->assertSee('No hay registros para los filtros seleccionados');
+    }
+
+    public function test_solo_los_grupos_abiertos_muestran_lugares_disponibles(): void
+    {
+        $this->inscripcion('confirmada');
+        $sinCupo = Grupo::forceCreate(['edicion_id' => $this->edicion->id, 'codigo' => 'GR-02', 'cupo_maximo' => null, 'estado' => 'inactiva']);
+        $this->actingAs($this->reportante());
+        foreach (['abierta' => 1, 'borrador' => 0, 'inactiva' => 0] as $estado => $disponibles) {
+            $this->grupo->forceFill(['estado' => $estado])->save();
+            $ocupacion = $this->get($this->ruta())->assertOk()->assertSee('data-label="Estado del grupo">'.$estado.'</td>', false)
+                ->viewData('tablas')['ocupacion'];
+            $filas = $ocupacion['resultados']->keyBy('grupo_id');
+            $this->assertSame([1, $disponibles], [(int) $filas[$this->grupo->id]->ocupados, (int) $filas[$this->grupo->id]->disponibles]);
+            $this->assertNull($filas[$sinCupo->id]->disponibles);
+            $this->assertSame(1, $ocupacion['total']);
+            $this->getJson($this->ruta().'/ocupacion.json')->assertOk()
+                ->assertJsonPath('datos.0.estado', $estado)->assertJsonPath('datos.0.disponibles', $disponibles)
+                ->assertJsonPath('datos.1.disponibles', null)
+                ->assertJsonPath('ocupados', 1)->assertJsonPath('disponibles_con_capacidad', $disponibles);
+        }
+    }
+
+    public function test_el_avance_cuenta_solo_las_entregas_enviadas(): void
+    {
+        $inscripcion = $this->inscripcion('confirmada');
+        foreach (['enviada', 'en_curso', 'vencida'] as $estado) {
+            $actividad = Actividad::forceCreate(['titulo' => 'Actividad '.$estado,
+                'tipo' => 'tarea', 'grupo_id' => $this->grupo->id, 'estado' => 'publicada']);
+            Entrega::forceCreate(['inscripcion_id' => $inscripcion->id, 'actividad_id' => $actividad->id,
+                'fecha_entrega' => now(), 'estado' => $estado]);
+        }
+        $avance = $this->actingAs($this->reportante())->get($this->ruta())->assertOk()->viewData('tablas')['avance'];
+        $this->assertSame([1, 1], [$avance['total'], (int) $avance['resultados']->first()->participantes]);
+    }
+
+    public function test_las_fechas_incluyen_el_dia_completo_en_utc(): void
+    {
+        foreach (['2026-11-18 23:59:59', '2026-11-19 00:00:00', '2026-11-19 23:59:59', '2026-11-20 00:00:00'] as $fecha) {
+            $this->inscripcion('confirmada', ['created_at' => $fecha]);
+        }
+        $this->actingAs($this->reportante())->get($this->ruta())->assertSee('en horario UTC');
+        foreach (['desde=2026-11-19&hasta=2026-11-19' => 2, 'hasta=2026-11-18' => 1, 'desde=2026-11-20' => 1] as $filtro => $total) {
+            $this->assertSame($total, $this->get($this->ruta().'?'.$filtro)->assertOk()->viewData('tablas')['inscripciones']['total'], $filtro);
+        }
     }
 
     public function test_la_institucion_y_el_ambito_global_se_autorizan_en_servidor(): void
