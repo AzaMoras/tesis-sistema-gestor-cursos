@@ -23,7 +23,28 @@ class LimitesPorOrigenTest extends ServiceTestCase
             'misma red IPv6' => ['2001:db8:1:2::1', '2001:db8:1:2:a:b:c:d', true],
             'redes IPv6 vecinas' => ['2001:db8:1:2::1', '2001:db8:1:3::1', false],
             'IPv4 vecinas' => ['192.0.2.1', '192.0.2.2', false],
+            'IPv4 nativa y mapeada' => ['192.0.2.1', '::ffff:192.0.2.1', true],
+            'IPv4 mapeadas vecinas' => ['::ffff:192.0.2.1', '::ffff:192.0.2.2', false],
         ];
+    }
+
+    /** Las mismas direcciones que scripts/probar-origen-nginx.sh comprueba con Nginx. */
+    public function test_agrupa_igual_que_nginx(): void
+    {
+        $lineas = preg_grep('/^(directa|mapeada) /', file(base_path('tests/Integration/nginx/direcciones.txt'), FILE_IGNORE_NEW_LINES));
+        $claves = $redes = [];
+        foreach ($lineas as $linea) {
+            [$entrada, $red, $ip] = explode(' ', $linea);
+            $ip = $entrada === 'mapeada' ? '::ffff:'.$ip : $ip;
+            $claves[$red][] = OrigenSolicitud::clave(Request::create('/', server: ['REMOTE_ADDR' => $ip]));
+        }
+
+        $this->assertNotEmpty($claves);
+        foreach ($claves as $red => $grupo) {
+            $this->assertCount(1, array_unique($grupo), "La red {$red} tiene varias claves.");
+            $redes[] = $grupo[0];
+        }
+        $this->assertSame($redes, array_unique($redes));
     }
 
     public function test_cambiar_de_direccion_dentro_de_la_red_no_evita_el_limite_de_registro(): void

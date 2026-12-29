@@ -64,6 +64,22 @@ con un listener de eventos de Eloquent para verificar la reversión real de cuen
 perfil y asignación del rol. Las rutas y documentos de los fixtures no representan
 integraciones reales de almacenamiento o generación de PDF.
 
+## Origen de las solicitudes en Nginx (Issue #70)
+
+PHPUnit no ejecuta Nginx. Para comprobar cómo agrupa las direcciones, con Docker
+activo, ejecutar desde la raíz en Linux o Git Bash:
+
+```sh
+sh scripts/probar-origen-nginx.sh
+```
+
+El script inicia un contenedor temporal sin red externa, puertos publicados ni
+volúmenes, con `nginx/production.conf` sin cambios. Se conecta desde cada dirección
+de `Integration/nginx/direcciones.txt` y exige que dos direcciones compartan clave
+si, y solo si, pertenecen a la misma red. Después comprueba que dos direcciones de
+una red comparten el límite real y que ninguna solicitud se rechaza en observación.
+`Feature/LimitesPorOrigenTest.php` usa la misma lista para Laravel.
+
 ## Concurrencia de cancelación (Issue #39)
 
 SQLite comprueba la lógica de cupo en solicitudes sucesivas. Para reproducir los

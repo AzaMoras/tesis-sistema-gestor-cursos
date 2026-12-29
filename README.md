@@ -151,7 +151,7 @@ La compatibilidad con MariaDB, la concurrencia y la entrega real de correo se co
 
 - Los pagos son simulados. La integración con una pasarela de pagos reales y la conciliación financiera quedan fuera del alcance académico actual.
 - Las evidencias externas se revisan manualmente. Las acreditaciones internas se reconocen solo entre cursos de la misma institución. El diagnóstico configurable que acredita prerrequisitos queda pendiente.
-- Los límites de intentos son compartidos por quienes usan la misma red. El registro admite cinco altas por minuto desde una misma dirección IPv4 o red IPv6. Hostinger atiende solo por IPv4: la configuración con IPv6 está preparada y pendiente de activar. [IP de origen y límites](docs/DESPLIEGUE_PRODUCCION.md#ip-de-origen-y-límites)
+- Los límites de intentos son compartidos por quienes usan la misma red. El registro admite cinco intentos por minuto desde una misma dirección IPv4 o red IPv6, incluidos los que contienen datos no válidos. Hostinger atiende solo por IPv4: la configuración con IPv6 está preparada y pendiente de activar. [IP de origen y límites](docs/DESPLIEGUE_PRODUCCION.md#ip-de-origen-y-límites)
 - Las sesiones en vivo usan enlaces externos. Las constancias tienen alcance interno.
 - La entrega de correo depende del transporte y, para los envíos encolados, de que esté activo el trabajador. La revisión del formato y del seguimiento en un mensaje recibido se realiza sobre el mensaje entregado.
 
