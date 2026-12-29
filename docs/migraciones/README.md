@@ -1,10 +1,12 @@
 # Migraciones del Sistema de Gestión de Cursos e Inscripciones (Laravel 13 + MariaDB)
 
+> **Documento histórico.** Describe el paquete inicial de octubre de 2026 y no debe seguirse para instalar. El esquema actual tiene 51 migraciones y 51 tablas, probadas en MariaDB 11.8.9. Para instalar o actualizar, sigue el [README principal](../../README.md) y la [guía de Docker](../DOCKER.md). Consulta también las [relaciones vigentes](RELACIONES.md) y las [decisiones pendientes](DECISIONES_PENDIENTES.md).
+
 ## Contenido
 
 - `database/migrations/`: 32 migraciones: **31 tablas nuevas** y **1 alteración de la tabla `users`**.
-- `docs/DECISIONES_PENDIENTES.md`: limitaciones y validaciones indispensables para la lógica de negocio.
-- `docs/RELACIONES.md`: relaciones FK y consideraciones de consistencia.
+- [`DECISIONES_PENDIENTES.md`](DECISIONES_PENDIENTES.md): limitaciones y validaciones indispensables para la lógica de negocio.
+- [`RELACIONES.md`](RELACIONES.md): relaciones FK y consideraciones de consistencia.
 
 ## Base de diseño
 

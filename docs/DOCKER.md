@@ -456,9 +456,29 @@ docker compose exec -T app php scripts/check-mariadb.php
 - **Issue #16.** Los tres comandos de validación estática devolvieron código 0
   con Docker Compose v5.7.0. Docker Desktop permaneció cerrado. PHPUnit quedó
   sin ejecutar por falta de dependencias instaladas en la copia.
-- **Pendiente de validación operativa en esta revisión.** Construcción,
-  arranque, prueba de migraciones y seeders en MariaDB, persistencia tras
-  reinicio, restauración y la comprobación HTTPS en el servidor.
+- **Validación operativa.** La construcción, el arranque, las migraciones, los
+  seeders, la persistencia y la restauración se comprobaron en local. La
+  comprobación HTTPS corresponde al servidor.
 - **Límite de SQLite.** La suite comprueba reglas y flujos con datos aislados.
   Los bloqueos `FOR UPDATE` y las solicitudes simultáneas requieren
   validación adicional con MariaDB aislada.
+
+### Validación de la versión 3120304
+
+Ensayo local del 29 de diciembre de 2026 (Issue #47), con proyectos Compose,
+puertos y volúmenes exclusivos. **No es una comprobación de producción.**
+
+| Comprobación | Resultado |
+| --- | --- |
+| Instalación desde un clon nuevo | Imágenes construidas y cuatro servicios saludables. Las capas de Docker ya descargadas se reutilizaron |
+| Migraciones en una base vacía | 51 aplicadas y ninguna pendiente. `check-mariadb.php` terminó con código 0 |
+| Sitio y recursos | `/`, `/cursos`, `/login`, `/register`, `/olvide-mi-contrasena`, `/up` y los recursos de Vite respondieron 200. Se registró una cuenta y se inició sesión |
+| `DatabaseSeeder` | Completado por `mariadb-migration-test.sh`, con unicidad y claves foráneas verificadas |
+| `DemostracionSeeder` | Creó su escenario. Una segunda carga no modificó los registros |
+| Persistencia | `down` sin `-v` y `up` recrearon los cinco contenedores. Las dos bases y el archivo privado de prueba quedaron idénticos |
+| Respaldo y restauración | Un volcado de 51 tablas se importó en otra instancia con las imágenes de producción. Coincidieron 51 tablas, 415 columnas, 73 claves foráneas, 23 disparadores y la suma de cada tabla comparada |
+| Guía de Hostinger | Sus órdenes de respaldo, actualización de 46 a 51 migraciones y vuelta a `d73659d` se ejecutaron en una réplica local de la versión desplegada. Los cinco servicios quedaron activos en cada etapa y la base recuperada fue idéntica a la anterior |
+
+La comparación excluye `sessions`, `cache` y `cache_locks`. Los datos eran
+ficticios y no incluían entregas, evaluaciones ni constancias. Antes de `migrate`,
+`/up` responde 200 y la portada responde 500, porque las sesiones usan la base.
