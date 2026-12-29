@@ -8,17 +8,27 @@ Aula Verde es un sistema web para que distintas instituciones publiquen cursos y
 | --- | --- |
 | Catálogo público | Búsqueda, filtros y fichas de cursos publicados con fechas, modalidad, costo, requisitos y disponibilidad por grupo. |
 | Cuentas y correo | Autorregistro con nombre, correo único normalizado y contraseña. El alta crea una cuenta activa y un perfil Participante, con sesión inmediata. La vinculación institucional se valida al inscribirse. Las rutas académicas protegidas exigen confirmar el correo cuando la opción está habilitada. |
-| Oferta y contenido | Gestión de categorías, cursos, ediciones, grupos, asignaciones docentes, módulos y materiales por enlace. La edición aplica restricciones cuando existe historial de inscripciones. Cada material se guarda como borrador y se publica u oculta con una acción propia. Los módulos no tienen estado de publicación. El contenido queda protegido cuando el curso ya tiene entregas o constancias. |
+| Oferta y contenido | Gestión de categorías, cursos, ediciones, grupos, asignaciones docentes, módulos y materiales por enlace. La oferta se desactiva de grupo a categoría, con motivo y registro en bitácora, y no puede reactivarse desde la interfaz. La edición aplica restricciones cuando existe historial de inscripciones. Cada material se guarda como borrador y se publica u oculta con una acción propia. Los módulos no tienen estado de publicación. El contenido queda protegido cuando el curso ya tiene entregas o constancias. |
 | Inscripción y cupos | Inscripción gratuita y cancelación cuando las reglas lo permiten. La lista de espera ofrece los lugares liberados al siguiente participante elegible por orden de llegada y reserva cada oferta durante 24 horas. |
 | Pago simulado | Reserva de cupo por 24 horas en una edición con precio. El participante registra un pago ficticio propio y el personal con permiso institucional lo aprueba o rechaza. La aprobación confirma la inscripción. |
 | Requisitos documentales | Prerrequisitos configurables por curso. El participante carga evidencias en PDF, JPG o PNG de hasta 5 MB. El personal autorizado revisa los archivos privados y deja constancia de su decisión. Un requisito obligatorio debe quedar validado antes de la inscripción. |
+| Acreditaciones internas | Un requisito puede cumplirse con un curso o módulo ya acreditado en la misma institución. El personal con `cursos.gestionar` autoriza los grupos de origen y las revisiones aceptadas. [TA-06](docs/TA_06_ACREDITACIONES_INTERNAS.md) |
+| Versionado de actividades | Publicar una actividad fija su revisión. Cada intento conserva las preguntas, los criterios y el plazo con los que empezó. [Versionado académico](docs/VERSIONADO_ACADEMICO.md) |
 | Aula virtual | «Mis cursos», vigencia por edición y prórroga según la política aplicable. Con la inscripción confirmada y, si la edición define una vigencia, dentro de ese plazo, el aula muestra todos los módulos del curso en su orden y solo los materiales publicados de cada uno. Actividades, entregas, evaluación, retroalimentación, reforzamiento, progreso y emisión y descarga de constancias internas. |
 | Acompañamiento docente | Agenda del instructor, sesiones virtuales por enlace externo y registro de asistencia virtual cuando corresponde al grupo. |
 | Gestión y reportes | Paneles institucional y global, cuentas, roles, validación docente, invitaciones administrativas según configuración y bitácora. Los reportes ofrecen indicadores, exportación de inscripciones en CSV y consulta de ocupación en JSON. |
 
 La verificación y la recuperación de contraseña entregan por correo de texto plano una cadena temporal cifrada con `Crypt::encryptString`. La persona pega el código en el formulario de Aula Verde, lo que evita depender de enlaces que el proveedor de correo pueda reescribir. El código de verificación dura 60 minutos. El de recuperación dura 30 minutos por defecto y su caducidad se configura con `PASSWORD_RECOVERY_EXPIRE_MINUTES`. Guardar la nueva contraseña consume el token de recuperación y revoca las sesiones anteriores. Las invitaciones administrativas tienen su propio flujo de activación por enlace de un solo uso.
 
-### Configuración operativa al 22 de diciembre de 2026
+### Versión y configuración de cada entorno
+
+| | Código de `main` (`3120304`) | Hostinger, comprobado el 29 de diciembre de 2026 |
+| --- | --- | --- |
+| Versión | Integrada el 28 de diciembre de 2026 | `d73659d` |
+| Migraciones | 51 | 46 |
+| Cómo se verificó | Pruebas automatizadas y ensayos locales aislados | Consulta de solo lectura en el servidor |
+
+Hostinger todavía no incluye las acreditaciones internas, el versionado de actividades, la desactivación de la oferta ni el esquema normalizado. Sus datos no presentan discrepancias que impidan las migraciones pendientes.
 
 | Función | Opción | Docker local | Hostinger |
 | --- | --- | --- | --- |
@@ -27,7 +37,7 @@ La verificación y la recuperación de contraseña entregan por correo de texto 
 | Lista de espera | `LISTA_ESPERA_ENABLED` | Habilitada | Habilitada |
 | Requisitos documentales | `REQUISITOS_DOCUMENTALES_ENABLED` | Habilitados | Habilitados |
 
-La tabla describe las dos instalaciones operativas. Una instalación nueva parte con estas cuatro opciones desactivadas por defecto y las habilita en su configuración privada. Docker local entrega el correo a Mailpit. Hostinger usa Brevo para el correo transaccional. La recuperación y las invitaciones usan el trabajador de la cola `mail`.
+La tabla describe las dos instalaciones operativas. En Hostinger se comprobaron la configuración efectiva y la ejecución de las tareas programadas el 26 de diciembre. Quedan por comprobar allí los recorridos completos de la lista de espera y de los requisitos documentales, y la entrega de correo por el trabajador. Una instalación nueva parte con estas cuatro opciones desactivadas por defecto y las habilita en su configuración privada. Docker local entrega el correo a Mailpit. Hostinger usa Brevo para el correo transaccional. La recuperación y las invitaciones usan el trabajador de la cola `mail`.
 
 ## Roles y acceso
 
@@ -109,7 +119,7 @@ docker compose exec -T app php artisan schedule:work
 
 `schedule:list` muestra el horario. `schedule:work` ejecuta las tareas que correspondan hasta detenerlo con Ctrl+C. Con PHP en el equipo, usa los mismos comandos Artisan desde la raíz.
 
-Hostinger utiliza actualmente `compose.rc.2.yaml`, que ejecuta el servicio `scheduler` en un contenedor dedicado y usa `mail-worker` para la cola de correo. El repositorio mantiene `compose.prod.yaml` como plantilla versionada de producción. [Plantilla de producción](compose.prod.yaml) · [Programación de Laravel](routes/console.php) · [Operación en Hostinger](docs/RELEASE_HOSTINGER.md)
+La instalación de Hostinger registra `compose.rc.2.yaml` y `compose.prod.yaml`. Ejecuta el servicio `scheduler` en un contenedor dedicado y usa `mail-worker` para la cola de correo. El repositorio mantiene `compose.prod.yaml` como plantilla versionada de producción. [Plantilla de producción](compose.prod.yaml) · [Programación de Laravel](routes/console.php) · [Operación en Hostinger](docs/RELEASE_HOSTINGER.md)
 
 ## Pruebas
 
@@ -131,19 +141,25 @@ docker run --rm --network none -e "APP_KEY=$aulaTestKey" -e APP_ENV=testing -e D
     php vendor/bin/phpunit --display-warnings --do-not-cache-result
 ```
 
-La validación aislada del cierre de seguridad incorporado en `d73659d` registró `OK (619 tests, 5873 assertions)`. Ese resultado corresponde a PHPUnit con SQLite en memoria. La compatibilidad con MariaDB, la concurrencia y la entrega real de correo se comprueban con sus procedimientos específicos. [Cierre de seguridad](https://github.com/AzaMoras/tesis-sistema-gestor-cursos/pull/63) · [Pruebas y aislamiento](tests/README.md) · [Compatibilidad MariaDB](docs/DOCKER.md#prueba-de-compatibilidad-de-mariadb)
+La suite registró `OK (648 tests, 6501 assertions)` el 28 de diciembre de 2026 sobre el código integrado en `3120304`, con PHP 8.4.29 y SQLite en memoria. La versión desplegada, `d73659d`, había registrado `OK (619 tests, 5873 assertions)`.
+
+El 29 de diciembre se instaló `3120304` desde un clon nuevo con Docker y MariaDB 11.8.9. Se aplicaron las 51 migraciones y los dos seeders, los datos se conservaron al recrear todos los contenedores y un respaldo se restauró sin diferencias en otra instancia. Son comprobaciones locales, no de producción. [Resultados](docs/DOCKER.md#validación-de-la-versión-3120304)
+
+La compatibilidad con MariaDB, la concurrencia y la entrega real de correo se comprueban con sus procedimientos específicos. [Pruebas y aislamiento](tests/README.md) · [Compatibilidad MariaDB](docs/DOCKER.md#prueba-de-compatibilidad-de-mariadb)
 
 ## Limitaciones actuales
 
 - Los pagos son simulados. La integración con una pasarela de pagos reales y la conciliación financiera quedan fuera del alcance académico actual.
-- Las evidencias documentales se revisan manualmente. El diagnóstico configurable que acredita prerrequisitos y el reconocimiento automático de acreditaciones previas quedan pendientes.
+- Las evidencias externas se revisan manualmente. Las acreditaciones internas se reconocen solo entre cursos de la misma institución. El diagnóstico configurable que acredita prerrequisitos queda pendiente.
+- Los límites de intentos por dirección IP son compartidos por quienes usan la misma red y, en Hostinger, por todos los visitantes que llegan por IPv6. El registro admite cinco altas por minuto desde una misma dirección. [IP de origen y límites](docs/DESPLIEGUE_PRODUCCION.md#ip-de-origen-y-límites)
 - Las sesiones en vivo usan enlaces externos. Las constancias tienen alcance interno.
 - La entrega de correo depende del transporte y, para los envíos encolados, de que esté activo el trabajador. La revisión del formato y del seguimiento en un mensaje recibido se realiza sobre el mensaje entregado.
 
 ## Documentación
 
 - [Contexto del proyecto](docs/CONTEXTO_PROYECTO.md) · [Decisiones de producto v2](docs/DECISIONES_PRODUCTO_V2.md) · [Reglas de negocio v2](docs/REGLAS_NEGOCIO_V2.md)
-- [Lista de espera](docs/LISTA_ESPERA.md) · [Pagos simulados](docs/PAGOS_SIMULADOS.md) · [Evidencias documentales](docs/EVIDENCIAS_REQUISITOS.md) · [Reportes y exportación](docs/REPORTES_EXPORTACION.md)
+- [Lista de espera](docs/LISTA_ESPERA.md) · [Pagos simulados](docs/PAGOS_SIMULADOS.md) · [Evidencias documentales](docs/EVIDENCIAS_REQUISITOS.md) · [Acreditaciones internas](docs/TA_06_ACREDITACIONES_INTERNAS.md) · [Versionado académico](docs/VERSIONADO_ACADEMICO.md) · [Reportes y exportación](docs/REPORTES_EXPORTACION.md)
+- [Relaciones del modelo](docs/migraciones/RELACIONES.md) · [Decisiones sobre el esquema](docs/migraciones/DECISIONES_PENDIENTES.md)
 - [Flujo de desarrollo](docs/FLUJO_DESARROLLO.md) · [Despliegue en producción](docs/DESPLIEGUE_PRODUCCION.md) · [Guía de Hostinger](docs/RELEASE_HOSTINGER.md) · [Correo transaccional](docs/CORREO_PUBLICO_BREVO.md)
 
 La referencia académica vigente es **Aula Verde – Memoria v5**, incluida en la entrega de tesis.

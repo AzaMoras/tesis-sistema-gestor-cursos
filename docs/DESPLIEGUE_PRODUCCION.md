@@ -1,6 +1,6 @@
 # Despliegue de Aula Verde en producción
 
-Para el procedimiento de la candidata, incluyendo el servicio `scheduler`, consulta la [guía de Hostinger](RELEASE_HOSTINGER.md).
+Esta guía explica la configuración general de producción. Para actualizar o recuperar la instalación de aulaverde.tech, usa la [guía de Hostinger](RELEASE_HOSTINGER.md), que contiene los comandos ensayados.
 
 ## Alcance e integración
 
@@ -103,7 +103,39 @@ set -eu
 exec /usr/local/sbin/aula-install-certificate /srv/aula-verde reload
 ```
 
-Nginx limita el host a un dominio explícito, redirige HTTP a HTTPS excepto el desafío ACME y admite TLS 1.2/1.3. Aplica HSTS de un día inicialmente, `nosniff`, `Referrer-Policy` y protección contra enmarcado. La CSP se limita a `base-uri`, `object-src` y `frame-ancestors` para preservar los recursos actuales. Laravel recibe HTTPS y host canónico por FastCGI, con la IP que ve Nginx. Esta topología no requiere proxies HTTP de confianza. Si se incorpora un balanceador o CDN, limita el ingreso al proxy autorizado, verifica la IP de origen y configura únicamente direcciones y encabezados explícitamente autorizados. Mantén el grupo web y la protección CSRF de Laravel, incluidos los tokens Blade y la validación de origen de Laravel 13. La cookie de sesión debe ser HttpOnly; la cookie auxiliar XSRF se expone a JavaScript por diseño. [Proxies en Laravel](https://laravel.com/docs/13.x/requests#configuring-trusted-proxies) · [CSRF en Laravel](https://laravel.com/docs/13.x/csrf)
+Nginx limita el host a un dominio explícito, redirige HTTP a HTTPS excepto el desafío ACME y admite TLS 1.2/1.3. Aplica HSTS de un día inicialmente, `nosniff`, `Referrer-Policy` y protección contra enmarcado. La CSP se limita a `base-uri`, `object-src` y `frame-ancestors` para preservar los recursos actuales. Laravel recibe HTTPS y host canónico por FastCGI, con la IP que ve Nginx. En Hostinger, esa IP no es la del visitante cuando la conexión llega por IPv6. [IP de origen y límites](#ip-de-origen-y-límites) Esta topología no requiere proxies HTTP de confianza. Si se incorpora un balanceador o CDN, limita el ingreso al proxy autorizado, verifica la IP de origen y configura únicamente direcciones y encabezados explícitamente autorizados. Mantén el grupo web y la protección CSRF de Laravel, incluidos los tokens Blade y la validación de origen de Laravel 13. La cookie de sesión debe ser HttpOnly; la cookie auxiliar XSRF se expone a JavaScript por diseño. [Proxies en Laravel](https://laravel.com/docs/13.x/requests#configuring-trusted-proxies) · [CSRF en Laravel](https://laravel.com/docs/13.x/csrf)
+
+## IP de origen y límites
+
+Laravel y Nginx limitan los intentos por dirección IP. Quienes comparten dirección, por ejemplo un grupo en la misma red, comparten también el límite.
+
+| Límite | Valor por minuto y dirección | Estado |
+| --- | --- | --- |
+| Registro de cuentas en Laravel | 5 | Activo |
+| Inicio de sesión en Laravel | 30, además de 5 por correo y dirección | Activo |
+| Inscripción gratuita en Laravel | 30, además de 10 por cuenta | Activo |
+| Solicitudes y conexiones en Nginx | Según `nginx/production.conf` | Solo observación: `limit_req_dry_run on` y `limit_conn_dry_run on` |
+
+**Comprobado en el servidor el 29 de diciembre de 2026 (Issue #70).** El dominio responde 200 por IPv4 y por IPv6, pero la red `web` de Docker no tiene IPv6. Las solicitudes por IPv4 aparecen con una dirección IPv4 distinta de la de Docker. Las que llegan por IPv6 aparecen con la puerta de enlace de Docker, así que todos esos visitantes comparten los límites. Los registros consultados no contenían rechazos por límites. [Publicación de puertos en Docker](https://docs.docker.com/engine/network/port-publishing/)
+
+| Opción | Efecto | Valoración |
+| --- | --- | --- |
+| Retirar el registro AAAA | Los navegadores usan IPv4 y dejan de compartir la dirección de Docker. No cambia el servidor. Se revierte creando de nuevo el registro | **Recomendada antes de actualizar** |
+| Habilitar IPv6 en la red `web` | Conservaría el acceso por IPv6. Exige recrear la red y añadir `listen [::]` en Nginx: con la configuración actual, Nginx rechaza las conexiones en su dirección IPv6 | Para después, con un ensayo completo |
+| Mantenerlo como está | Cinco registros por minuto para todos los visitantes de IPv6 en conjunto | No recomendada |
+
+El registro AAAA tiene una vigencia de cuatro horas, por lo que algunos equipos pueden seguir usando IPv6 durante ese tiempo. `www` es un alias del dominio principal y no necesita otro cambio. Antes de retirarlo, anota su valor para poder restaurarlo.
+
+La medida no evita que un grupo en la misma red comparta el límite. Para una demostración, crea las cuentas con antelación.
+
+Esta comprobación solo lee. Sustituye `NGINX` por el contenedor de Nginx y `PASARELA` por la puerta de enlace de la red `web`. Muestra totales, sin direcciones de visitantes:
+
+```sh
+docker logs --since 24h NGINX 2>/dev/null | awk -v g=PASARELA '/rate=/{t=($1==g)?"pasarela":($1~/:/)?"ipv6":"ipv4"; n[t]++} END{for(k in n) print k, n[k]}'
+docker logs --since 24h NGINX 2>/dev/null | grep -oE '(rate|conn)=[A-Z_]+' | sort | uniq -c
+```
+
+`REJECTED_DRY_RUN` cuenta las solicitudes que Nginx habría rechazado con los límites activos. Mantén esos límites en observación: activarlos requiere resolver antes la dirección de origen, autorización, `nginx -t` y recrear Nginx. Para retirarlos, vuelve a `on` y repite el procedimiento.
 
 ## SMTP y worker de correo
 
@@ -114,7 +146,9 @@ Usa `MAIL_SCHEME=smtp` para STARTTLS o `MAIL_SCHEME=smtps` para TLS implícito,
 según el relay. Compose exige TLS. El transporte de recuperación selecciona
 `recuperacion` explícitamente y usa SMTP directo, sin pasar por el transporte de
 registros. Conserva `MAIL_MAILER=array` para el correo general mientras el equipo
-valida el servicio. Mantén la verificación obligatoria desactivada.
+valida el servicio. En una instalación nueva, mantén
+`EMAIL_VERIFICATION_ENABLED=false` hasta comprobar la entrega. Hostinger ya la
+tiene habilitada.
 
 El relay provisional es Brevo. Para STARTTLS usa `MAIL_HOST=smtp-relay.brevo.com`,
 `MAIL_PORT=587`, `MAIL_SCHEME=smtp` y `MAIL_REQUIRE_TLS=true`. El usuario es el
@@ -269,21 +303,14 @@ alternativa accesible. Su uso y cualquier proveedor quedan por decidir.
 
 ### Mantenimiento programado de recuperación
 
-Instala una sola entrada de cron del host para ejecutar cada minuto
-`docker compose exec -T app php artisan schedule:run`. Usa el mismo directorio,
-archivo de interpolación y `compose.prod.yaml` de la instalación. Usa rutas
-absolutas para el binario y la configuración en el crontab. A continuación,
-un ejemplo para una instalación en `/srv/aula-verde` con un archivo de
-interpolación `.docker/production/release.env`. Ajusta las rutas a la instalación.
+El servicio `scheduler` de Compose ejecuta `php artisan schedule:work` y es el
+mecanismo que usa Hostinger. Inícialo con
+`dc up -d --no-build --no-deps --wait scheduler` y recréalo al cambiar de
+versión. Verifica el horario con `php artisan schedule:list` desde el
+contenedor.
 
-```cron
-* * * * * cd /srv/aula-verde && /usr/bin/docker compose --env-file .docker/production/release.env -f compose.prod.yaml exec -T app php artisan schedule:run
-```
-
-El usuario del cron necesita acceso a Docker. Verifica el horario con
-`php artisan schedule:list` desde el contenedor. No ejecutes simultáneamente
-`schedule:work` y el cron en esa instalación.
-
+Usa un cron del host con `php artisan schedule:run` solo si la instalación no
+tiene ese servicio. No ejecutes los dos a la vez.
 Cada 15 minutos, `recuperacion:limpiar` usa un bloqueo en el almacén
 `database`. Producción puede seguir usando `CACHE_STORE=file` como almacén
 general. Para compartir el bloqueo, las réplicas y el cron deben usar la misma
@@ -371,11 +398,15 @@ Consulta `dc logs --tail=100 nginx app db` y `dc ps`. Compose rota registros con
 
 ## Actualización y reversión
 
-1. Ensaya el release y las migraciones con una restauración aislada de los datos. Conserva el par de imágenes previo, su configuración de Nginx y Compose, archivos privados respaldados y las referencias de versión. Registra si el esquema actualizado es compatible con el código anterior. Trata cambios de versión de MariaDB como una intervención separada.
-2. Construye las dos imágenes nuevas con una etiqueta única. Cambiar `AULA_RELEASE` en `release.env` selecciona las imágenes para el siguiente arranque, mientras los contenedores previos siguen sirviendo hasta que se detengan o recreen. Comprueba `dc config --quiet` y el control de variables en un contenedor puntual.
-3. En la ventana de mantenimiento, ejecuta `dc stop nginx`, suspende otros escritores y toma el respaldo coherente de DB y archivos. Conserva el mismo nombre de proyecto y los mismos volúmenes. Ejecuta `dc up -d --no-build --no-deps --wait app`, `dc exec -T app php artisan migrate --force`, `migrate:status` y `optimize` con los comandos del primer arranque. Tras validar, renderiza la configuración versionada de Nginx, comprueba `nginx -t` y ejecuta `dc up -d --no-build --no-deps --force-recreate --wait nginx`. Recrear Nginx vuelve a montar el archivo de configuración.
-4. Si hay un fallo, detén el tráfico y conserva registros y estado. Si el esquema y los datos siguen siendo compatibles, selecciona la etiqueta anterior y recupera su configuración compatible. Recrea primero app, ejecuta `optimize` dentro de ese contenedor y comprueba la base. Valida y recrea Nginx. Repite las pruebas posteriores.
-5. Si una migración parcial o incompatible impide volver al código previo, usa el respaldo verificado anterior al cambio para recuperar base y archivos en volúmenes separados. Comprueba el resultado con el par anterior. Para promover en el mismo VPS, declara los dos volúmenes recuperados como externos en la configuración del proyecto de producción, indicando en `volumes.storage.name` y `volumes.mariadb.name` sus nombres completos confirmados con Docker. Antes de recrear los servicios, alinea los archivos privados con las credenciales de la BD restaurada y recupera su clave de aplicación. Verifica los montajes efectivos, repite las pruebas posteriores y conserva intactos los volúmenes anteriores. Acuerda con los responsables de datos cómo conciliar las escrituras posteriores al punto de recuperación.
+La [guía de Hostinger](RELEASE_HOSTINGER.md#actualización-de-la-instalación-existente) contiene los comandos. Estos criterios se aplican a cualquier instalación:
+
+1. Ensaya la versión y sus migraciones con una restauración aislada de los datos. Trata los cambios de versión de MariaDB como una intervención separada.
+2. Construye las dos imágenes con una etiqueta única y conserva el par anterior, su configuración de Nginx y Compose y los archivos privados.
+3. Detén Nginx y todos los escritores, toma el respaldo de base y archivos y conserva el nombre del proyecto y los volúmenes.
+4. Al terminar, recrea `app`, `nginx`, `scheduler` y `mail-worker` con la misma versión. El trabajador requiere `--profile mail` y no se inicia con los demás servicios.
+5. Conserva la configuración de Nginx del servidor. Vuelve a generarla solo si cambió `nginx/production.conf`, después de compararla con el archivo montado.
+6. Vuelve al código anterior solo si es compatible con el esquema. Si no lo es, restaura el respaldo en volúmenes separados junto con las imágenes anteriores. **La actualización de 46 a 51 migraciones no es compatible con el código anterior.**
+7. Conserva los volúmenes sustituidos y acuerda con los responsables cómo recuperar las escrituras posteriores al respaldo.
 
 ## Validación local sin Docker Engine
 

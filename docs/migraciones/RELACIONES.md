@@ -8,13 +8,19 @@
 - `instituciones (1) → categorias_curso (N) → cursos (N)` mediante `categorias_curso.institucion_id` y `cursos.categoria_id`; `cursos (1) → ediciones (N)`; `ediciones (1) → grupos (N)`.
 - `grupos (N) ↔ instructores (N)` con `grupo_instructor`; `grupos (1) → sesiones (N)`.
 - `cursos (N) ↔ requisitos (N)` mediante `curso_requisito`; `participantes (N) ↔ requisitos (N)` mediante `participante_requisito`.
+- `requisitos (1) → requisitos_internos (N)`: alternativas para acreditar un requisito dentro de Aula Verde. Cada una señala un grupo de origen y, si corresponde, un módulo, sin repetir el par requisito y grupo.
+- `requisitos_internos (N) ↔ actividad_versiones (N)` mediante `requisito_interno_versiones`, con las revisiones autorizadas. [TA-06](../TA_06_ACREDITACIONES_INTERNAS.md)
 - `participantes (N) ↔ grupos (N)` mediante `inscripciones`; se garantiza una inscripción por par participante-grupo.
 - `lista_espera` conecta participante y grupo; registra posición/oferta simplificada.
 - `cursos (1) → modulos_curso (N) → materiales_curso (N)`; `actividades` obtiene el curso desde su módulo o desde la edición de su grupo. La referencia directa se usa para actividades sin módulo ni grupo.
 - `inscripciones (1) → entregas (N)` y `actividades (1) → entregas (N)`; `entregas (1) → evaluaciones (0..1)`.
+- `actividades (1) → actividad_versiones (N) → actividad_preguntas (N) → actividad_opciones (N)`. Las versiones publicadas son inmutables.
+- `actividad_versiones (0..1) → entregas (N)` mediante `(actividad_id, actividad_version_id)`; es nula en las entregas anteriores al versionado.
+- `entregas (N) ↔ actividad_opciones (N)` mediante `entrega_respuestas`, con una opción por pregunta. [Versionado académico](../VERSIONADO_ACADEMICO.md)
 - `inscripciones (1) → asistencias (N)`; `sesiones (1) → asistencias (N)`.
 - `inscripciones (1) → constancias (0..1)`.
 - `inscripciones (1) → pagos (N)`.
+- `invitaciones_cuenta` pertenece a un usuario mediante `user_id` (globales) o a una asignación mediante `asignacion_id` (institucionales), nunca a ambos.
 - `bitacora` e `inactivos` usan par entidad/registro_id como referencia lógica, no FK polimórfica.
 
 ## Normalización de cursos · Issue #65, Bloque 1
@@ -64,3 +70,9 @@ php artisan migrate:rollback --batch=NUMERO_DE_LOTE --path=database/migrations/2
 ```
 
 Confirma que esta migración figura como pendiente y que cursos y actividades siguen aplicadas. Comprueba que `user_id` vuelve a ser obligatorio y coincide con la asignación cuando existe. Coteja los identificadores, vencimientos, aceptaciones y revocaciones, y verifica que el disparador de cambios de cuenta vuelve a usar la referencia directa. Mantén el mantenimiento hasta completar esas verificaciones y restaurar el código compatible. MariaDB confirma DDL de forma implícita. Si se interrumpe el procedimiento, verifica primero el registro de migraciones, la nulabilidad y los disparadores.
+
+## Excepciones y datos históricos · Issue #65
+
+- **Excepciones a 1FN:** `actividades.configuracion_json` (configuración anterior al versionado), `entregas.respuestas_json` (metadatos, respuestas de texto o enlace y opciones sin versión) y `bitacora.detalles_json`.
+- **Copias controladas:** `actividad_versiones.obligatoria`, que no cambia entre las versiones publicadas de una actividad; estado, ruta y revisor en `participante_requisito`; `grupo_instructor.vigente_unico`; `inactivos.institucion_id` en las bajas de rol. [Requisitos y evidencias](../EVIDENCIAS_REQUISITOS.md)
+- **Datos históricos:** título, puntaje, ponderación, intentos y plazo de `actividades`, sustituidos por los de la versión publicada cuando existe; precio, vencimientos y prórroga de `inscripciones`; `pagos.moneda`; `lista_espera.oferta_vence_at`; `expira_en` y `correo_hash` de `invitaciones_cuenta`; calificación de `evaluaciones`; calificación final y asistencia de `constancias`.
