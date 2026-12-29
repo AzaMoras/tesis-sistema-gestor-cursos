@@ -350,6 +350,15 @@ final class RecuperacionContrasenaTest extends ServiceTestCase
         $this->assertDatabaseCount('jobs', 5);
     }
 
+    public function test_cambiar_de_direccion_ipv6_en_la_misma_red_no_evita_el_limite(): void
+    {
+        for ($i = 1; $i <= 6; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "2001:db8:1:2::{$i}"])
+                ->post('/olvide-mi-contrasena', ['email' => "prueba-{$i}@example.test"])
+                ->assertStatus($i <= 5 ? 303 : 429);
+        }
+    }
+
     public function test_el_worker_revalida_la_cuenta_despues_de_reservar_el_presupuesto(): void
     {
         $codigo = $this->codigo($this->admin);

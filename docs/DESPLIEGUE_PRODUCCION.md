@@ -17,7 +17,7 @@ Si existe una instalación PostgreSQL con datos, ensaya primero el procedimiento
 
 ## Arquitectura y servidor
 
-El navegador llega directamente a Nginx, que termina HTTPS y sirve los archivos estáticos de `public`. Nginx entrega las rutas dinámicas a PHP 8.4-FPM por `app:9000` en la red `web`. Laravel se conecta a `db:3306` por la red interna `database`. Solo Nginx publica puertos, 80 y 443. El volumen `storage` conserva archivos de Laravel y el volumen `mariadb` conserva la base de datos.
+El navegador llega directamente a Nginx, que termina HTTPS y sirve los archivos estáticos de `public`. Las conexiones externas entran por la red `edge`, en IPv4 e IPv6. Nginx entrega las rutas dinámicas a PHP 8.4-FPM por `app:9000` en la red `web`. Laravel se conecta a `db:3306` por la red interna `database`. Solo Nginx publica puertos, 80 y 443. El volumen `storage` conserva archivos de Laravel y el volumen `mariadb` conserva la base de datos.
 
 | Recurso | Mínimo orientativo para carga baja | Recomendado para comenzar |
 | --- | --- | --- |
@@ -107,35 +107,134 @@ Nginx limita el host a un dominio explícito, redirige HTTP a HTTPS excepto el d
 
 ## IP de origen y límites
 
-Laravel y Nginx limitan los intentos por dirección IP. Quienes comparten dirección, por ejemplo un grupo en la misma red, comparten también el límite.
+Laravel y Nginx limitan los intentos según el origen de la conexión: la dirección en IPv4 y la red `/64` en IPv6. Un equipo con IPv6 suele disponer de una red `/64` completa y puede cambiar de dirección en cada solicitud, así que contar direcciones sueltas no lo limitaría. Quienes comparten origen, por ejemplo un grupo en la misma red, comparten también el límite. Para una demostración, crea las cuentas con antelación.
 
-| Límite | Valor por minuto y dirección | Estado |
+| Límite | Valor por minuto y origen | Estado |
 | --- | --- | --- |
 | Registro de cuentas en Laravel | 5 | Activo |
-| Inicio de sesión en Laravel | 30, además de 5 por correo y dirección | Activo |
+| Inicio de sesión en Laravel | 30, además de 5 por correo y origen | Activo |
 | Inscripción gratuita en Laravel | 30, además de 10 por cuenta | Activo |
 | Solicitudes y conexiones en Nginx | Según `nginx/production.conf` | Solo observación: `limit_req_dry_run on` y `limit_conn_dry_run on` |
 
-**Comprobado en el servidor el 29 de diciembre de 2026 (Issue #70).** El dominio responde 200 por IPv4 y por IPv6, pero la red `web` de Docker no tiene IPv6. Las solicitudes por IPv4 aparecen con una dirección IPv4 distinta de la de Docker. Las que llegan por IPv6 aparecen con la puerta de enlace de Docker, así que todos esos visitantes comparten los límites. Los registros consultados no contenían rechazos por límites. [Publicación de puertos en Docker](https://docs.docker.com/engine/network/port-publishing/)
+### Cómo se conserva el origen
 
-| Opción | Efecto | Valoración |
-| --- | --- | --- |
-| Retirar el registro AAAA | Los navegadores usan IPv4 y dejan de compartir la dirección de Docker. No cambia el servidor. Se revierte creando de nuevo el registro | **Recomendada antes de actualizar** |
-| Habilitar IPv6 en la red `web` | Conservaría el acceso por IPv6. Exige recrear la red y añadir `listen [::]` en Nginx: con la configuración actual, Nginx rechaza las conexiones en su dirección IPv6 | Para después, con un ensayo completo |
-| Mantenerlo como está | Cinco registros por minuto para todos los visitantes de IPv6 en conjunto | No recomendada |
+- **Docker.** Nginx es el único servicio con puertos publicados. Usa la red `edge`, con IPv6, y la red `web`, solo IPv4, para llegar a PHP. En una red sin IPv6, Docker entrega las conexiones IPv6 con la dirección de su puerta de enlace, y todos los visitantes parecen uno solo. [Publicación de puertos](https://docs.docker.com/engine/network/port-publishing/)
+- **Nginx.** Cada puerto público escucha en IPv4 y en IPv6. El origen es siempre la conexión TCP: no hay proxies de confianza, y PHP recibe vacías las cabeceras `Forwarded`, `X-Forwarded-For` y `X-Real-IP`.
+- **Laravel.** No confía en ningún proxy. Un visitante no puede cambiar su origen con cabeceras.
+- **MariaDB.** Permanece en la red interna `database`, sin IPv6, sin puertos publicados y sin conexión con Nginx.
 
-El registro AAAA tiene una vigencia de cuatro horas, por lo que algunos equipos pueden seguir usando IPv6 durante ese tiempo. `www` es un alias del dominio principal y no necesita otro cambio. Antes de retirarlo, anota su valor para poder restaurarlo.
+Si algún día se antepone un proxy o una CDN, esta configuración tomará su dirección como origen y habrá que revisarla.
 
-La medida no evita que un grupo en la misma red comparta el límite. Para una demostración, crea las cuentas con antelación.
+### Estado en Hostinger
 
-Esta comprobación solo lee. Sustituye `NGINX` por el contenedor de Nginx y `PASARELA` por la puerta de enlace de la red `web`. Muestra totales, sin direcciones de visitantes:
+El 29 de diciembre de 2026 se comprobó que IPv6 llegaba con la puerta de enlace de Docker, y se retiró el registro AAAA como medida provisional. **La configuración con IPv6 está ensayada en un servidor simulado, pero no aplicada en producción (Issue #70).**
 
-```sh
-docker logs --since 24h NGINX 2>/dev/null | awk -v g=PASARELA '/rate=/{t=($1==g)?"pasarela":($1~/:/)?"ipv6":"ipv4"; n[t]++} END{for(k in n) print k, n[k]}'
-docker logs --since 24h NGINX 2>/dev/null | grep -oE '(rate|conn)=[A-Z_]+' | sort | uniq -c
+### Activar IPv6 en una instalación existente
+
+Hazlo con la versión nueva ya desplegada y estable, como un cambio separado. Recrea solo Nginx: el sitio se interrumpe unos segundos y no cambian la base, la aplicación ni el correo. Usa la sesión y las funciones de la [guía de Hostinger](RELEASE_HOSTINGER.md#1-identificar-la-instalación), y `fuente` del paso 3 con el código aprobado. Requiere Docker Engine 28 o posterior y un Compose que admita `gw_priority`; el paso 3 lo valida antes de cambiar Nginx.
+
+**1. Comprobar.** Este bloque solo lee. Se detiene si el archivo de Nginx del servidor tiene cambios propios:
+
+```bash
+dominio=$(sed -n 's/^AULA_DOMAIN=//p' "$version")
+(
+set -euo pipefail
+docker version --format 'Docker {{.Server.Version}}'
+docker compose version
+git -C "$fuente/repo" show 3120304:nginx/production.conf | sed "s/aula[.]invalid/$dominio/g" | cmp - .docker/production/nginx.conf
+sysctl net.ipv6.conf.all.forwarding
+ip -6 route show default
+for red in $(ip -6 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | sort -u); do sysctl "net.ipv6.conf.$red.accept_ra"; done
+echo 'CONFIGURACIÓN COMPROBADA'
+) < /dev/null
 ```
 
-`REJECTED_DRY_RUN` cuenta las solicitudes que Nginx habría rechazado con los límites activos. Mantén esos límites en observación: activarlos requiere resolver antes la dirección de origen, autorización, `nginx -t` y recrear Nginx. Para retirarlos, vuelve a `on` y repite el procedimiento.
+> **Revisa la ruta IPv6 del servidor antes de seguir.** Docker activa el reenvío de IPv6. Si `forwarding` es 0 y `accept_ra` es 1, el núcleo dejará de aceptar los anuncios de red y el servidor puede perder su ruta IPv6. En ese caso, configura antes `accept_ra=2` en esa interfaz, también para los reinicios. Con 0 o 2 no hace falta. [Parámetros del núcleo](https://docs.kernel.org/networking/ip-sysctl.html)
+
+**2. Preparar los archivos.** Conserva el anterior para la reversión:
+
+```bash
+(
+set -euo pipefail
+cp -p .docker/production/nginx.conf .docker/production/nginx.conf.sin-ipv6
+sed "s/aula[.]invalid/$dominio/g" "$fuente/codigo/nginx/production.conf" > .docker/production/nginx.conf
+cat > compose.ipv6.yaml <<'YAML'
+services:
+  nginx:
+    networks:
+      edge:
+        gw_priority: 1
+networks:
+  edge:
+    enable_ipv6: true
+YAML
+echo 'ARCHIVOS PREPARADOS'
+) < /dev/null
+```
+
+El archivo adicional permite conservar el Compose del servidor. Una instalación nueva no lo necesita, porque `compose.prod.yaml` ya incluye la red.
+
+**3. Activar:**
+
+```bash
+archivos+=(-f "$directorio/compose.ipv6.yaml")
+(
+set -euo pipefail
+dc config --quiet
+dc run -T --rm --no-deps nginx nginx -t
+dc up -d --no-build --no-deps --force-recreate --wait nginx
+docker network inspect "${proyecto}_edge" --format 'red edge con IPv6: {{.EnableIPv6}}'
+curl -4 -fsS -o /dev/null -w 'IPv4 %{http_code}\n' "$sitio/up"
+ip -6 route show default
+echo 'IPv6 ACTIVO'
+) < /dev/null
+```
+
+**4. Comprobar desde fuera, antes de publicar el registro AAAA.** Desde un equipo con IPv6 y ajeno al servidor, sustituye `DIRECCION_IPV6`:
+
+```sh
+curl -6 -sS -o /dev/null -w '%{http_code}\n' --resolve 'aulaverde.tech:443:[DIRECCION_IPV6]' https://aulaverde.tech/up
+```
+
+Después cuenta los orígenes en el servidor. No muestra direcciones de visitantes:
+
+```bash
+(
+set -euo pipefail
+nginx_id=$(dc ps -q nginx)
+pasarelas=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{.IPv6Gateway}} {{end}}' "$nginx_id")
+docker logs --since 1h "$nginx_id" 2>/dev/null | awk -v g=" $pasarelas" '/rate=/{t=index(g," "$1" ")?"pasarela de Docker":($1~/:/)?"ipv6":"ipv4"; n[t]++} END{for(k in n) print k ": " n[k]}'
+docker logs --since 1h "$nginx_id" 2>/dev/null | grep -oE '(rate|conn)=[A-Z_]+' | sort | uniq -c
+echo 'ORIGEN REVISADO'
+) < /dev/null
+```
+
+La visita debe sumar en `ipv6`. Las solicitudes hechas desde el propio servidor pueden sumar en `pasarela de Docker`.
+
+**5. Publicar el registro AAAA** solo si lo anterior es correcto y con autorización. Let's Encrypt usa IPv6 cuando existe ese registro, así que comprueba después la renovación con `certbot renew --dry-run`. [IPv6 en Let's Encrypt](https://letsencrypt.org/docs/ipv6-support/)
+
+`REJECTED_DRY_RUN` cuenta las solicitudes que Nginx habría rechazado con los límites activos. Mantén esos límites en observación: activarlos exige revisar primero estos datos con visitas reales, autorización, `nginx -t` y recrear Nginx.
+
+### Desactivar IPv6
+
+Si el registro AAAA está publicado, **retíralo antes** y espera a que venza su vigencia. Después repite el paso 1 de la guía de Hostinger si abriste otra sesión, y recupera la configuración anterior:
+
+```bash
+archivos=()
+for ruta in "${rutas[@]}"; do [[ "$ruta" == */compose.ipv6.yaml ]] || archivos+=(-f "$ruta"); done
+(
+set -euo pipefail
+cp -p .docker/production/nginx.conf.sin-ipv6 .docker/production/nginx.conf
+dc config --quiet
+dc up -d --no-build --no-deps --force-recreate --wait nginx
+docker network rm "${proyecto}_edge"
+mv compose.ipv6.yaml compose.ipv6.yaml.retirado
+curl -4 -fsS -o /dev/null -w 'IPv4 %{http_code}\n' "$sitio/up"
+echo 'IPv6 DESACTIVADO'
+) < /dev/null
+```
+
+El sitio vuelve a responder por IPv6 con la dirección de Docker, por eso no debe quedar publicado el registro AAAA. La base, los archivos y las sesiones no cambian. El reenvío de IPv6 sigue activo hasta reiniciar el servidor.
 
 ## SMTP y worker de correo
 

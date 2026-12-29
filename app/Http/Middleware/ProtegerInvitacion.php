@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Services\InvitacionesCuenta;
 use App\Services\Soporte\CuotasRecuperacion;
+use App\Services\Soporte\OrigenSolicitud;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,7 +21,7 @@ final class ProtegerInvitacion
         abort_unless($this->invitaciones->disponible() && (! app()->isProduction() || $request->isSecure()), 404);
 
         $respuesta = $request->isMethod('POST') && ! $this->cuotas->reservar([
-            'invitaciones:aceptacion:'.$request->ip() => [config('invitaciones.aceptaciones_ip'), 60],
+            'invitaciones:aceptacion:'.OrigenSolicitud::clave($request) => [config('invitaciones.aceptaciones_ip'), 60],
         ]) ? response('Demasiados intentos. Espera un minuto.', 429)->header('Retry-After', '60') : $next($request);
 
         $respuesta->headers->set('Cache-Control', 'no-store, private');
