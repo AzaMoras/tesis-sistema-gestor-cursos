@@ -1,6 +1,6 @@
 # Autorregistro y correo de Aula Verde
 
-El alta pública crea una cuenta y un perfil Participante. La asociación institucional de participante se establece conforme al grupo en el que se inscriba. La verificación del correo habilita el acceso académico cuando se activa la política. En producción, los dos correos envían un código cifrado de uso manual, en texto plano y sin URL. Los formularios reciben el código en el cuerpo de una petición POST con protección CSRF. La recuperación conserva su cola y token de un solo uso. Verificación y recuperación comparten el presupuesto de correo. El corte mantiene el bloqueo de `/register` hasta que se apruebe el ensayo con mensajes reales y se autorice abrirlo.
+El alta pública crea una cuenta y un perfil Participante. La asociación institucional de participante se establece conforme al grupo en el que se inscriba. La verificación del correo habilita el acceso académico cuando se activa la política. En producción, los dos correos envían un código cifrado de uso manual, en texto plano y sin URL. Los formularios reciben el código en el cuerpo de una petición POST con protección CSRF. La recuperación conserva su cola y token de un solo uso. Verificación y recuperación comparten el presupuesto de correo. En Hostinger, el registro público está abierto y la verificación, habilitada. El 20 de diciembre de 2026 (UTC) se recibió allí un mensaje real de verificación y su código confirmó la cuenta de prueba. La recuperación con un correo real queda por comprobar en la versión definitiva.
 
 ## Autenticar aulaverde.tech
 
@@ -40,4 +40,4 @@ Inicia sesión en `http://127.0.0.1:8396/login` con la contraseña desechable y 
 docker @dc run --rm --no-deps worker-brevo
 ```
 
-Comprueba el segundo EML con los mismos criterios. Selecciona «Ya tengo un código», pega el código recibido y establece la contraseña nueva. Comprueba el inicio de sesión, el rechazo del código usado y la revocación de la sesión anterior. Al terminar, ejecuta `docker @dc stop app nginx`. Las pruebas con reloj controlado verifican caducidad y cuotas sin consumir el saldo del proveedor. Mantén ambos flujos de producción desactivados hasta obtener estas evidencias. El desbloqueo público requiere aprobación separada.
+Comprueba el segundo EML con los mismos criterios. Selecciona «Ya tengo un código», pega el código recibido y establece la contraseña nueva. Comprueba el inicio de sesión, el rechazo del código usado y la revocación de la sesión anterior. Al terminar, ejecuta `docker @dc stop app nginx`. Las pruebas con reloj controlado verifican caducidad y cuotas sin consumir el saldo del proveedor. En una instalación nueva, mantén ambos flujos desactivados hasta obtener estas evidencias. Abrir el registro público requiere una aprobación separada.

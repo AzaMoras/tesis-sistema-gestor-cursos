@@ -1,5 +1,7 @@
 # Instalación paso a paso en Windows PowerShell / Antigravity
 
+> **Documento histórico.** Describe cómo se incorporaron las primeras plantillas Blade en octubre de 2026. Para instalar el sistema, sigue el [README principal](../README.md).
+
 **No ejecutar los comandos si existen archivos con el mismo nombre sin revisarlos antes.**
 
 1. Abrir el proyecto en Antigravity y la terminal PowerShell.

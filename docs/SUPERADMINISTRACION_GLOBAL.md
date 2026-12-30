@@ -72,8 +72,8 @@ Ejecutar durante una ventana autorizada desde la raíz de la versión aprobada. 
 
 ## Pendientes de producción
 
-- Habilitar el aprovisionamiento por invitación en una ventana autorizada tras verificar el relay y completar la [actualización de Docker de la Issue #57](DOCKER.md#actualizar-docker-principal-de-39-a-40-migraciones). El alta inicial de Superadministrador se realiza por consola.
+- Habilitar el aprovisionamiento por invitación en una ventana autorizada, tras verificar el relay. La instalación ya tiene su migración; el cambio de la opción se describe al final de la [actualización de la Issue #57](DOCKER.md#actualizar-docker-principal-de-39-a-40-migraciones). El alta inicial de Superadministrador se realiza por consola.
 - Confirmar HTTPS, cookies seguras y sesiones de base de datos en la misma conexión que las cuentas. Ensayar tiempos de bloqueo, respaldo y restauración con el volumen real antes de programar la actualización.
-- Validar el envío real de recuperación en el relay aprobado, incluido el MIME recibido, el destino del enlace y la ausencia de seguimiento según el procedimiento operativo. [Guía de despliegue](DESPLIEGUE_PRODUCCION.md#smtp-y-worker-de-correo)
+- Validar el envío real de recuperación en el relay aprobado, incluido el MIME recibido, el código sin enlaces y la ausencia de seguimiento según el procedimiento operativo. [Guía de despliegue](DESPLIEGUE_PRODUCCION.md#smtp-y-worker-de-correo)
 - Aprobar un procedimiento de recuperación de acceso global y la designación de responsables adicionales. La marca de inicialización mantiene cerrada el alta por consola si se pierde el último acceso.
 - Definir retención y responsables de acceso a respaldos y bitácora. Los motivos pueden contener información restringida de gestión.
