@@ -9,7 +9,7 @@ consulta la [guía de transferencia](TRANSFERENCIA_POSTGRESQL_MARIADB.md).
 
 | Servicio | Función | Red y almacenamiento |
 |---|---|---|
-| `nginx` | Nginx sin privilegios (UID 101). Sirve `public` y envía `index.php` a PHP-FPM | Red `web`. Local publica `127.0.0.1:8080`. Producción publica HTTP y HTTPS |
+| `nginx` | Nginx sin privilegios (UID 101). Sirve `public` y envía `index.php` a PHP-FPM | Red `web`. En producción recibe las conexiones por la red `edge`, en IPv4 e IPv6. Local publica `127.0.0.1:8080`. Producción publica HTTP y HTTPS |
 | `app` | PHP-FPM 8.4, Laravel 13, Blade, `pdo_mysql`, `pdo_sqlite`, intl, zip, bcmath, mbstring y OPcache. Node 22 compila Vite en otra etapa | Redes `web` y `database`, puerto 9000 interno y volumen `storage` en `/var/www/html/storage` |
 | `db` | MariaDB con usuario de sistema `mysql` y healthcheck oficial de conexión e InnoDB | Red interna `database`, puerto 3306 interno y volumen persistente `mariadb` en `/var/lib/mysql` |
 
@@ -161,15 +161,14 @@ debe iniciar sesión de nuevo. Los archivos existentes se conservan.
 
 Con Mailpit y el worker activos, abre `http://localhost:8080/login` y selecciona
 «¿Olvidaste tu contraseña?». Usa una cuenta de prueba activa con un correo de
-`example.test`. Abre el mensaje en Mailpit, elige una contraseña nueva e inicia
-sesión con ella. Abrir el enlace otra vez permite mostrar el formulario, pero
-no permite volver a consumir el código. Para ensayar la revocación, inicia
-sesión con esa cuenta en otro navegador antes de restablecerla.
+`example.test`. El mensaje es de texto plano y contiene un código, sin enlaces.
+Cópialo de Mailpit, selecciona «Ya tengo un código» en la pantalla de
+recuperación, pégalo junto con el correo de la cuenta y elige una contraseña
+nueva. Después inicia sesión con ella.
 
-Las dos pantallas usan recursos de la propia aplicación. El código viaja en el
-fragmento del enlace hasta que se confirma el formulario. Si el navegador no
-completa el código, copia el que aparece en el correo. Si hay un error al
-validar el formulario, vuelve a abrir el enlace o pega el código otra vez.
+El código se usa una sola vez: al enviarlo de nuevo, el formulario lo rechaza.
+Vence en 30 minutos por defecto. Para ensayar la revocación, inicia sesión con
+esa cuenta en otro navegador antes de restablecerla.
 
 ### Ensayo aislado de recuperación con Mailpit o Brevo
 
@@ -215,21 +214,13 @@ cuenta. Completa una de las siguientes opciones.
   confirma aceptación SMTP. Comprueba la entrega en el buzón autorizado.
 
 Inspecciona el cuerpo MIME **recibido** con la carga de contenido remoto
-deshabilitada y sin abrir enlaces de terceros. Tras decodificar el cuerpo con el
-cliente de correo, confirma que conserve el texto plano y una sola URL con el
-origen exacto `http://127.0.0.1:8388`, la ruta `/restablecer-contrasena`, sin query
-y con un fragmento tras `#` idéntico al código de la línea separada del mensaje
-tras la decodificación URL. Si el cliente convierte el texto en enlace, comprueba
-también el destino efectivo. Rechaza redirecciones desde otro dominio, parámetros
-de seguimiento, partes HTML añadidas o píxeles remotos. Si el cliente elimina el
-enlace de loopback, inspecciona el MIME y abre directamente la URL original desde
-la misma máquina.
+deshabilitada. Confirma que conserve el texto plano y el código completo, sin
+enlaces, partes HTML añadidas ni píxeles remotos.
 
-Abre la URL validada. Comprueba que se complete el campo de código, que el
-fragmento desaparezca de la barra y que puedas guardar una nueva contraseña e
-iniciar sesión. En una ventana privada, comprueba que volver a abrir el enlace no
-permita guardar por segunda vez. Para el acta registra solo los resultados de
-estas comprobaciones, sin pegar el MIME, direcciones, enlaces ni códigos.
+Abre `http://127.0.0.1:8388/restablecer-contrasena`, pega el código, guarda una
+contraseña nueva e inicia sesión. Repite el envío en una ventana privada y
+comprueba que el mismo código se rechace. Para el acta registra solo los
+resultados de estas comprobaciones, sin pegar el MIME, direcciones ni códigos.
 
 ```powershell
 docker compose -f compose.recuperacion-prueba.yaml exec app php scripts/probar-recuperacion-smtp.php estado
@@ -253,14 +244,14 @@ del token utilizado. También confirmó en el navegador que el login muestra el
 enlace «¿Olvidaste tu contraseña?».
 
 La consulta de solo lectura a la SQLite aislada corroboró el estado final de
-un usuario, cero trabajos pendientes, cero fallidos y cero tokens. Queda
-pendiente verificar el MIME recibido, el destino efectivo del enlace y la
-ausencia de rastreo con la configuración definitiva de Brevo antes de habilitar
-la recuperación en producción.
+un usuario, cero trabajos pendientes, cero fallidos y cero tokens.
 
-Queda pendiente incorporar a la memoria LaTeX el uso de Mailpit como
-capturador local y de Brevo como relay SMTP del ensayo, junto con las evidencias
-y los límites de la validación.
+Ese ensayo es anterior al formato actual del mensaje. Desde el 18 de diciembre
+de 2026 los correos de verificación y recuperación llevan un código, sin
+enlaces. El 20 de diciembre (UTC) se recibió en producción un mensaje real de
+verificación y su código confirmó la cuenta de prueba. Queda pendiente repetir
+la recuperación con un correo real en la versión definitiva.
+[Correo público con Brevo](CORREO_PUBLICO_BREVO.md)
 
 ### Ensayo aislado de invitaciones con MariaDB y Mailpit
 
@@ -308,6 +299,8 @@ principal antes y después.
 
 ### Actualizar Docker principal de 39 a 40 migraciones
 
+> **Procedimiento histórico de la Issue #57.** El esquema actual ya incluye esa migración. Para actualizar una instalación, usa la [guía de Hostinger](RELEASE_HOSTINGER.md). Sigue vigente el último párrafo, sobre cómo habilitar las invitaciones.
+
 Este procedimiento corresponde a una ventana posterior autorizada sobre
 `aula-verde-local`. Conserva `ACCOUNT_INVITATIONS_ENABLED=false` en
 `.docker/local/app-mariadb.env` durante toda la actualización. PHP y
@@ -330,13 +323,16 @@ comprobación de la bandera desde ambos procesos. En una instalación nueva las
 plantillas `.env.example`, `.env.docker.example` y `.env.production.example`
 parten de `false`.
 
-### Scheduler de recuperación
+### Tareas programadas
 
-El mantenimiento de recuperación se ejecuta cada 15 minutos si hay un
-scheduler activo. En Docker local puedes mantenerlo en primer plano con
-`docker compose exec -T app php artisan schedule:work`. Usa
+Con un scheduler activo, Laravel ejecuta `recuperacion:limpiar` cada 15 minutos.
+También ejecuta `lista-espera:procesar` cada minuto si están habilitados la lista
+de espera o los pagos simulados: vence las ofertas y reasigna los lugares.
+
+Docker local no incluye un servicio para el scheduler. Puedes mantenerlo en primer
+plano con `docker compose exec -T app php artisan schedule:work`. Usa
 `docker compose exec -T app php artisan schedule:list` para ver el horario.
-Después de migrar la base local, puedes comprobar la tarea directamente con
+Después de migrar la base local, puedes comprobar la limpieza directamente con
 `docker compose exec -T app php artisan recuperacion:limpiar`.
 
 ### Suite de pruebas con SQLite en memoria

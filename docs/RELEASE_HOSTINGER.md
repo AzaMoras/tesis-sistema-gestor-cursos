@@ -10,14 +10,14 @@ Esta guía cubre la actualización de [aulaverde.tech](https://aulaverde.tech) y
 | Servicios | `app`, `nginx`, `db`, `scheduler` y `mail-worker`, activos | Consulta en el servidor, 29 de diciembre de 2026 |
 | Migraciones | 46 | Consulta en el servidor, 29 de diciembre de 2026, 10:19 UTC |
 | Datos previos a la actualización | Cero discrepancias en cursos, actividades e invitaciones | Consulta en el servidor, 29 de diciembre de 2026, 10:19 UTC |
-| Archivos de Compose | El proyecto registra `compose.rc.2.yaml` y `compose.prod.yaml`. Falta comprobar cuál usa cada contenedor, como indica el paso 1 | Consulta en el servidor, 29 de diciembre de 2026 |
-| Dirección de origen | IPv4 llega con una dirección distinta de la de Docker. IPv6 llega con la puerta de enlace de Docker. [Issue #70](DESPLIEGUE_PRODUCCION.md#ip-de-origen-y-límites) | Pruebas controladas en el servidor, 29 de diciembre de 2026 |
+| Archivos de Compose | `app`, `nginx`, `scheduler` y `mail-worker` usan `compose.rc.2.yaml`. `db` se creó con `compose.prod.yaml` | Consulta en el servidor, 29 de diciembre de 2026 |
+| Dirección de origen | IPv4 llega con una dirección distinta de la de Docker. IPv6 llega con la puerta de enlace de Docker, por lo que se retiró el registro AAAA como medida provisional. La corrección está en `main`, sin aplicar. [Issue #70](DESPLIEGUE_PRODUCCION.md#ip-de-origen-y-límites) | Pruebas controladas en el servidor, 29 de diciembre de 2026 |
 | Funciones habilitadas | Verificación de correo, pagos simulados, lista de espera y requisitos documentales | Consulta en el servidor, 26 de diciembre de 2026 |
 | Tareas programadas | Las dos tareas se ejecutan con su frecuencia prevista | Consulta en el servidor, 26 de diciembre de 2026 |
 | Registro público | `GET /register` responde 200 | Consulta pública, 29 de diciembre de 2026 |
-| Actualización a 51 migraciones | **No aplicada.** Ensayada solo en local, con datos ficticios, incluida la reversión | Ensayo aislado, 29 de diciembre de 2026 |
+| Actualización a 51 migraciones | **No aplicada.** Ensayada en local con datos ficticios, incluida la reversión, y en el servidor con una copia de producción, en un proyecto aislado | Ensayos con `3120304`, 29 de diciembre de 2026 |
 
-Falta comprobar en producción los recorridos de lista de espera y de requisitos documentales, la entrega de correo y el acceso con los cinco roles.
+Falta comprobar en producción los recorridos de lista de espera y de requisitos documentales, la recuperación de contraseña con un correo real y el acceso con los cinco roles.
 
 ## Actualización de la instalación existente
 
