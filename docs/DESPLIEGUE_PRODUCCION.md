@@ -141,7 +141,7 @@ Hazlo con la versión nueva ya desplegada y estable, como un cambio separado. Re
 
 **El registro AAAA se publica al final.** Hasta entonces, un fallo de IPv6 no afecta a los visitantes. Pega cada bloque completo y no continúes si falta su mensaje final en mayúsculas.
 
-**1. Comprobar.** Define primero las funciones. Requieren `dig`, del paquete `bind9-dnsutils`. Sustituye `RETIRADO` por el momento en que se comprobó la última retirada del registro AAAA, en el formato `2026-12-29 21:00 UTC`, y `TTL` por la vigencia que tenía, en segundos. Si no quedó anotada, consulta el historial de la zona; no la supongas:
+**1. Comprobar.** Define primero las funciones. Requieren `dig`, del paquete `bind9-dnsutils`. Sustituye `RETIRADO` por el momento en que se comprobó la última retirada del registro AAAA, en el formato `2026-12-29 21:00 UTC`, y `TTL` por el [TTL máximo anterior](#ttl-máximo-anterior), en segundos:
 
 ```bash
 retirado='RETIRADO'
@@ -320,12 +320,7 @@ Hazlo si falla alguna comprobación, si el servidor pierde su ruta IPv6 o si los
 
 Si el registro AAAA está publicado, **retíralo antes**:
 
-1. Anota su TTL, el segundo dato de cada línea. Si los servidores muestran valores distintos, usa el mayor:
-
-   ```bash
-   for servidor in $(autoritativos); do aaaa "$servidor" | grep -w AAAA | grep -v '^;'; done
-   ```
-
+1. Verifica y anota el [TTL máximo anterior](#ttl-máximo-anterior).
 2. Retira el registro y ejecuta `sin_aaaa` hasta que confirme la ausencia.
 3. Asigna a `retirado` la fecha que muestra y a `ttl_anterior` el TTL anotado.
 
@@ -351,6 +346,15 @@ echo 'IPv6 DESACTIVADO'
 ```
 
 La base, los archivos y las sesiones no cambian. El sitio vuelve a responder por IPv6 con la dirección de Docker, por eso no debe quedar publicado el registro AAAA. El reenvío de IPv6 sigue activo hasta reiniciar el servidor.
+
+### TTL máximo anterior
+
+Es el mayor TTL que tuvo el registro AAAA mientras las cachés podían guardarlo. Debe estar respaldado por una de estas fuentes:
+
+- **El historial de la zona DNS**, con el valor anterior a la retirada. Es la opción preferente.
+- **Una consulta a todos los servidores autoritativos, antes de retirar el registro.** Cada uno debe responder con autoridad (`aa`), `NOERROR` y el registro AAAA. Usa el mayor TTL. Si alguno no responde o su respuesta no es válida, el resultado es parcial y no sirve. Tampoco sirve si el TTL cambió hace poco, porque las cachés pueden conservar el anterior.
+
+**Si no puedes verificarlo, detén el procedimiento:** no retires el registro, no actives ni desactives IPv6 y no supongas un valor. Guarda la evidencia junto con la fecha de la consulta.
 
 ## SMTP y worker de correo
 
