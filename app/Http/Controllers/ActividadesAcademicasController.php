@@ -146,7 +146,11 @@ final class ActividadesAcademicasController extends Controller
     {
         $constancias->emitir($request->user(), $institucion, $grupo, $inscripcion);
 
-        return redirect()->route('gestion.grupos.show', [$institucion, $grupo])->with('status', 'Constancia interna emitida.');
+        $puedeVerGrupo = $request->user()->permisosEnInstitucion($institucion)
+            ->where('permisos.clave', 'cursos.gestionar')->exists();
+        $destino = $puedeVerGrupo ? route('gestion.grupos.show', [$institucion, $grupo]) : route('cuenta');
+
+        return redirect()->to($destino)->with('status', 'Constancia interna emitida.');
     }
 
     public function constancia(Request $request, int $inscripcion, ConstanciaService $constancias): Response
