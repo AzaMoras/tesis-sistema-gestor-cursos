@@ -21,7 +21,7 @@ Falta comprobar en producción los recorridos de lista de espera y de requisitos
 
 ## Actualización de la instalación existente
 
-La actualización de `d73659d` a `main` añade cinco migraciones. `compose.prod.yaml`, `nginx/production.conf` y las variables de entorno no cambian entre ambas revisiones, así que se conservan los archivos del servidor.
+La actualización de `d73659d` a `main` añade cinco migraciones y no cambia las variables de entorno. `compose.prod.yaml` y `nginx/production.conf` solo cambian para admitir IPv6. Durante la actualización se conservan los archivos del servidor. [IPv6 se activa después, por separado](DESPLIEGUE_PRODUCCION.md#activar-ipv6-en-una-instalación-existente).
 
 > **El código anterior no funciona con el esquema nuevo.** La primera migración elimina `cursos.institucion_id`. Después de migrar, volver atrás exige restaurar el respaldo junto con las imágenes anteriores. Cambiar solo la etiqueta no basta.
 
@@ -40,12 +40,12 @@ docker ps --filter label=com.docker.compose.project="$proyecto" \
 
 **Interpreta con cuidado la lista de archivos.** `docker compose ls` reúne los de todos los contenedores del proyecto. Si muestra dos, puede que se usen juntos o que cada contenedor se haya creado con uno distinto. La salida anterior lo aclara, porque muestra los de cada servicio.
 
-El bloque siguiente toma los archivos registrados en `app` y los usa en el mismo orden, sean uno o dos:
+El bloque siguiente toma los archivos registrados en `nginx` y los usa en el mismo orden. Nginx es el último servicio que se recrea y el único que añade `compose.ipv6.yaml`:
 
 ```bash
-app_id=$(docker ps -q --filter label=com.docker.compose.project="$proyecto" --filter label=com.docker.compose.service=app)
-directorio=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$app_id")
-registrados=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$app_id")
+nginx_id=$(docker ps -aq --filter label=com.docker.compose.project="$proyecto" --filter label=com.docker.compose.service=nginx --filter label=com.docker.compose.oneoff=False)
+directorio=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$nginx_id")
+registrados=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$nginx_id")
 cd "$directorio"
 IFS=, read -r -a rutas <<< "$registrados"
 archivos=()
@@ -64,7 +64,7 @@ echo 'INSTALACIÓN IDENTIFICADA'
 ) < /dev/null
 ```
 
-- `app`, `nginx`, `scheduler` y `mail-worker` deben mostrar los mismos archivos. Si difieren, aclara el motivo antes de seguir. `db` puede conservar otro, porque las actualizaciones no la recrean.
+- `app`, `nginx`, `scheduler` y `mail-worker` deben mostrar los mismos archivos, salvo `compose.ipv6.yaml`, que puede aparecer solo en `nginx`. Si hay otra diferencia, aclara el motivo antes de seguir. `db` puede conservar otro, porque las actualizaciones no la recrean.
 - La etiqueta de `release.env` debe coincidir con la imagen de `app`.
 - Deben contarse 46 migraciones.
 
@@ -322,7 +322,7 @@ dc --profile mail start app scheduler mail-worker nginx
 
 Este apartado es para un servidor nuevo, con un dominio dedicado y los puertos TCP 80 y 443 libres. Coloca una copia de la versión aprobada en `/srv/aula-verde`. No lo uses sobre la instalación existente. Instalar una plantilla de Hostinger reemplaza el sistema operativo del VPS. [Plantilla Docker de Hostinger](https://www.hostinger.com/support/8306612-how-to-use-the-docker-vps-template-at-hostinger/)
 
-Instala Certbot en el VPS autorizado. Ajusta `AULA_DOMAIN` al FQDN publicado en DNS y `AULA_RELEASE` a una etiqueta única para esa versión, y conserva la misma ruta del proyecto para la renovación. El ejemplo usa dos redes de Compose y publica exclusivamente los puertos de Nginx.
+Instala Certbot en el VPS autorizado. Ajusta `AULA_DOMAIN` al FQDN publicado en DNS y `AULA_RELEASE` a una etiqueta única para esa versión, y conserva la misma ruta del proyecto para la renovación. El ejemplo usa tres redes de Compose y publica exclusivamente los puertos de Nginx, en IPv4 e IPv6.
 
 ```sh
 cd /srv/aula-verde

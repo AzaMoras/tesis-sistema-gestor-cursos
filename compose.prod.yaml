@@ -92,7 +92,10 @@ services:
           create_host_path: false
       - ./certs:/etc/nginx/certs:ro
       - ./.docker/production/acme:/var/www/acme:ro
-    networks: [web]
+    networks:
+      web:
+      edge:
+        gw_priority: 1
     depends_on:
       app:
         condition: service_healthy
@@ -127,6 +130,9 @@ services:
       retries: 10
       start_period: 30s
 networks:
+  # Solo Nginx recibe conexiones externas. IPv6 conserva la dirección del visitante.
+  edge:
+    enable_ipv6: true
   web:
   database:
     internal: true

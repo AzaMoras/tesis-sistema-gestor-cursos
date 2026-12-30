@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Middleware\ReautenticacionGlobalReciente;
 use App\Policies\SuperadministradorPolicy;
 use App\Services\Soporte\MantenimientoRecuperacion;
+use App\Services\Soporte\OrigenSolicitud;
 use App\Services\Soporte\ReglasOperacion;
 use App\Services\Soporte\RevocacionAcceso;
 use Illuminate\Auth\Events\Login;
@@ -56,7 +57,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('inscripcion-gratuita', fn (Request $request) => [
             Limit::perMinute(10)->by('inscripcion-usuario:'.$request->user()->getAuthIdentifier())
                 ->response(fn (Request $request, array $headers) => response('Demasiados intentos de inscripción. Espera un minuto y revisa Mis cursos antes de repetir.', 429, $headers)),
-            Limit::perMinute(30)->by('inscripcion-ip:'.$request->ip()),
+            Limit::perMinute(30)->by('inscripcion-ip:'.OrigenSolicitud::clave($request)),
         ]);
         VerifyEmail::toMailUsing(fn (object $user, string $url) => (new MailMessage)
             ->subject('Verifica tu correo en Aula Verde')
@@ -68,7 +69,7 @@ class AppServiceProvider extends ServiceProvider
             ->salutation('Aula Verde'));
 
         RateLimiter::for('registro', fn (Request $request) => Limit::perMinute(5)
-            ->by('registro:'.$request->ip())
+            ->by('registro:'.OrigenSolicitud::clave($request))
             ->response(fn (Request $request, array $headers) => response('Demasiados intentos de registro. Espera un minuto.', 429, $headers)));
 
         RateLimiter::for('verificacion', fn (Request $request) => Limit::perMinute(3)
@@ -83,8 +84,8 @@ class AppServiceProvider extends ServiceProvider
             );
 
             return [
-                Limit::perMinute(5)->by('login:'.hash('sha256', $identity.'|'.$request->ip()))->response($response),
-                Limit::perMinute(30)->by('login-ip:'.$request->ip())->response($response),
+                Limit::perMinute(5)->by('login:'.hash('sha256', $identity.'|'.OrigenSolicitud::clave($request)))->response($response),
+                Limit::perMinute(30)->by('login-ip:'.OrigenSolicitud::clave($request))->response($response),
             ];
         });
     }

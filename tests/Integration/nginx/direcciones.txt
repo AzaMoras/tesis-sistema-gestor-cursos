@@ -1,0 +1,33 @@
+# Red esperada y dirección de origen. Las líneas con la misma red deben compartir clave.
+# La primera columna indica cómo entra: directa, o mapeada en un puerto de doble pila.
+directa 2001:0:0:1 2001::1:2:3:4:5
+directa 2001:0:0:1 2001:0:0:1::6
+directa 2001:0:0:1 2001::1:a:b:c:d
+directa 2001:0:0:2 2001::2:2:3:4:5
+directa 2001:db8:0:0 2001:db8::1
+directa 2001:db8:0:0 2001:db8::a:b:c:d
+directa 2001:db8:0:0 2001:db8:0:0:1::
+directa 2001:db8:0:5 2001:db8:0:5::1
+directa 2001:db8:0:5 2001:db8:0:5:a:b:c:d
+directa 2001:db8:1:0 2001:db8:1::1
+directa 2001:db8:1:0 2001:db8:1:0:a:b:c:d
+directa 2001:db8:1:2 2001:db8:1:2::1
+directa 2001:db8:1:2 2001:db8:1:2:a:b:c:d
+directa 2001:db8:1:3 2001:db8:1:3::1
+# Bytes con significado especial: salto de línea, comillas, barra y signo de dólar.
+directa 2001:a0a:a0a:a0a 2001:a0a:a0a:a0a::1
+directa 2001:a0a:a0a:a0a 2001:a0a:a0a:a0a:a0a:a0a:a0a:a0a
+directa 2001:2222:5c5c:2424 2001:2222:5c5c:2424::1
+directa 2001:2222:5c5c:2424 2001:2222:5c5c:2424:a:b:c:a
+# Claves distintas cuyos bytes se leen como el mismo número: 00000001 y 0000001., 0001 y 001.
+directa 3030:3030:3030:3031 3030:3030:3030:3031::1
+directa 3030:3030:3030:312e 3030:3030:3030:312e::1
+directa 48.48.48.49 48.48.48.49
+directa 48.48.49.46 48.48.49.46
+# IPv4 nativa y mapeada en IPv6 son el mismo origen.
+directa 192.0.2.1 192.0.2.1
+mapeada 192.0.2.1 192.0.2.1
+directa 192.0.2.2 192.0.2.2
+mapeada 192.0.2.2 192.0.2.2
+directa 192.10.10.10 192.10.10.10
+mapeada 192.10.10.10 192.10.10.10

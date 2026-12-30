@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\Soporte\CuotasRecuperacion;
+use App\Services\Soporte\OrigenSolicitud;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,7 @@ final class ProtegerRecuperacion
 
         $tipo = $request->routeIs('password.email') ? 'solicitudes_ip' : 'restablecimientos_ip';
         try {
-            if ($this->cuotas->reservar([$tipo.':'.$request->ip() => [config('recuperacion.'.$tipo), 60]])) {
+            if ($this->cuotas->reservar([$tipo.':'.OrigenSolicitud::clave($request) => [config('recuperacion.'.$tipo), 60]])) {
                 return null;
             }
         } catch (Throwable) {
