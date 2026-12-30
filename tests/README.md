@@ -80,7 +80,7 @@ si, y solo si, pertenecen a la misma red. Después comprueba que dos direcciones
 una red comparten el límite real y que ninguna solicitud se rechaza en observación.
 `Feature/LimitesPorOrigenTest.php` usa la misma lista para Laravel.
 
-## Concurrencia de cancelación (Issue #39)
+## Concurrencia de inscripciones (Issues #39 y #47)
 
 SQLite comprueba la lógica de cupo en solicitudes sucesivas. Para reproducir los
 bloqueos reales, con Docker activo y PHP con `pdo_mysql`, ejecutar desde la raíz:
@@ -92,14 +92,19 @@ php scripts/probar-concurrencia-cancelacion.php
 El arnés inicia un contenedor efímero con la imagen `mariadb:11.8.9-noble` de
 Compose, puerto aleatorio en loopback, una base vacía y credenciales exclusivas.
 Antes de migrar comprueba nombre de servidor, versión, base y aislamiento
-`REPEATABLE READ`. El contenedor se elimina al detenerse. La prueba espera que los
-procesos independientes alcancen el bloqueo de edición antes de confirmar la
+`READ COMMITTED`, el mismo que usa la aplicación. El contenedor se elimina al
+detenerse. La prueba espera que los procesos independientes alcancen el bloqueo de edición antes de confirmar la
 transacción principal.
 
 - Una cancelación y tres solicitudes en espera. La cancelación duplicada se
   rechaza y solo una de las dos altas obtiene el último lugar.
 - Una entrega concurrente protegida por el bloqueo de la inscripción. La
   cancelación posterior detecta la entrega y conserva el historial y el cupo.
+- Ocho solicitudes simultáneas con lugares suficientes, con lugares insuficientes y
+  repartidas en dos ediciones. Cada lugar se ocupa una vez y el resto recibe el
+  aviso de cupo, sin errores.
+- Cuatro solicitudes simultáneas de la misma persona, que dejan una inscripción, y
+  ocho solicitudes simultáneas a la lista de espera, con lugares consecutivos.
 
 Ejecutar la suite general con `php vendor/phpunit/phpunit/phpunit --do-not-cache-result --colors=never`.
 

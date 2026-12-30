@@ -80,6 +80,9 @@ return [
             'strict' => true,
             'timezone' => '+00:00',
             'engine' => null,
+            // Con REPEATABLE READ, quien espera el bloqueo de una edición conserva una lectura
+            // anterior y MariaDB rechaza la operación (error 1020) aunque queden lugares.
+            'isolation_level' => 'READ COMMITTED',
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],

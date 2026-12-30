@@ -212,8 +212,13 @@ Las escrituras de negocio y bitácora usan transacciones con hasta tres intentos
 ante bloqueos concurrentes recuperables. Las operaciones de inscripción, pago y
 evaluación siguen el orden edición -> grupo -> inscripción -> pago/entrega.
 
-El conteo de cupo usa lecturas bloqueantes de las inscripciones, no un COUNT de
-una instantánea antigua bajo el aislamiento REPEATABLE READ de MariaDB. Las
+La conexión de MariaDB usa `READ COMMITTED`. Con `REPEATABLE READ`, quien esperaba
+el bloqueo de una edición conservaba una lectura anterior y MariaDB rechazaba la
+operación con el error 1020, aunque quedaran lugares. En este nivel, bloquear una
+búsqueda sin resultados no impide que otra transacción inserte esa fila: hay que
+bloquear antes la fila padre o contar con una restricción única.
+
+El conteo de cupo usa lecturas bloqueantes de las inscripciones. Las
 reservas vigentes ocupan lugar. El pago y la confirmación vuelven a bloquear la
 misma edición y grupo, y la confirmación revalida requisitos y vencimiento.
 
