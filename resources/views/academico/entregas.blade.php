@@ -11,6 +11,7 @@
     @include('academico.mensajes')
     <ul class="gestion-lista">
         @forelse ($entregas as $entrega)
+            @php($maximo = (float) ($entrega->versionActividad?->puntaje_maximo ?? $actividad->puntaje_maximo))
             <li class="gestion-registro">
                 <h2>{{ $entrega->inscripcion?->participante?->usuario?->name ?? 'Participante' }}</h2>
                 <p>Intento {{ $entrega->numero_intento }} · {{ $entrega->fecha_entrega->format('d/m/Y H:i') }}</p>
@@ -24,12 +25,13 @@
                     <p>{{ $entrega->respuestas_json['texto'] ?? $entrega->respuestas_json['enlace'] ?? '' }}</p>
                 @endif
                 @if ($entrega->evaluacion)
-                    <p>Calificación {{ $entrega->evaluacion->calificacion }} de 100</p>
+                    <p>Calificación {{ $entrega->evaluacion->calificacion }} de {{ $maximo }}</p>
                     <p>{{ $entrega->evaluacion->retroalimentacion }}</p>
                 @elseif (($actividad->estado === 'publicada' || $entrega->versionActividad) && $entrega->estado === 'enviada')
                     <form method="POST" class="auth-form" action="{{ route('academico.entregas.calificar', [$institucion, $grupo->id, $actividad->id, $entrega->id]) }}">
                         @csrf
-                        <label for="calificacion-{{ $entrega->id }}">Calificación de 0 a 100</label><input id="calificacion-{{ $entrega->id }}" name="calificacion" type="number" min="0" max="100" step="0.01" required>
+                        <label for="calificacion-{{ $entrega->id }}">Calificación de 0 a {{ $maximo }}</label>
+                        <input id="calificacion-{{ $entrega->id }}" name="calificacion" type="number" min="0" max="{{ $maximo }}" step="0.01" required>
                         <label for="retroalimentacion-{{ $entrega->id }}">Retroalimentación</label><textarea id="retroalimentacion-{{ $entrega->id }}" name="retroalimentacion" maxlength="4000"></textarea>
                         <button class="btn btn-primary" type="submit">Guardar calificación</button>
                     </form>
