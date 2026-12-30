@@ -156,6 +156,11 @@ final class SesionVirtualService
                 }
                 $inicio = $datos['inicio_at'] ?? $sesion->inicio_at;
                 $fin = $datos['fin_at'] ?? $sesion->fin_at;
+                if ($accion === 'editar') {
+                    // Comparar con la precisión y zona horaria de las fechas persistidas.
+                    $inicio = $inicio->copy()->utc()->startOfSecond();
+                    $fin = $fin->copy()->utc()->startOfSecond();
+                }
                 if ($inicio->lte($ahora) || $fin->lte($inicio)
                     || $inicio->copy()->setTimezone(Sesion::ZONA_HORARIA)->toDateString() < $grupo->edicion->fecha_inicio->toDateString()
                     || $fin->copy()->setTimezone(Sesion::ZONA_HORARIA)->toDateString() > $grupo->edicion->fecha_fin->toDateString()) {
@@ -169,7 +174,22 @@ final class SesionVirtualService
                     $detalle += ['instructor_anterior_id' => $anterior, 'instructor_nuevo_id' => $receptor, 'motivo' => $datos['motivo']];
                 } else {
                     $enlace = ($datos['quitar_enlace'] ?? false) ? null : ($datos['enlace_virtual'] ?? $sesion->enlace_virtual);
-                    $sesion->fill(['titulo' => $datos['titulo'], 'inicio_at' => $inicio, 'fin_at' => $fin, 'enlace_virtual' => $enlace]);
+                    $titulo = $accion === 'editar' ? trim($datos['titulo']) : $datos['titulo'];
+                    $sesion->fill(['titulo' => $titulo, 'inicio_at' => $inicio, 'fin_at' => $fin, 'enlace_virtual' => $enlace]);
+                    if ($accion === 'editar') {
+                        if ($sesion->isClean()) {
+                            return $sesion;
+                        }
+                        $detalle += [
+                            'anterior' => [
+                                'inicio_at' => $sesion->getOriginal('inicio_at')->toIso8601String(),
+                                'fin_at' => $sesion->getOriginal('fin_at')->toIso8601String(),
+                            ],
+                            'nuevo' => ['inicio_at' => $inicio->toIso8601String(), 'fin_at' => $fin->toIso8601String()],
+                            'enlace_modificado' => $sesion->isDirty('enlace_virtual'),
+                            'titulo_modificado' => $sesion->isDirty('titulo'),
+                        ];
+                    }
                 }
                 $sesion->forceFill(['grupo_id' => $grupoId, 'instructor_id' => $receptor, 'estado' => 'programada']);
             } elseif ($accion === 'cancelar') {

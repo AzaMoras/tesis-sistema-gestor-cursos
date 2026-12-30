@@ -62,11 +62,15 @@ final class ContenidoCursoService
                 && ((int) $valores['orden'] !== $modulo->orden || (bool) $valores['obligatorio'] !== $modulo->obligatorio)) {
                 $this->error('contenido', 'El orden y el carácter obligatorio se conservan en módulos vinculados a actividades.');
             }
-            $anterior = $modulo->getAttributes();
+            $anterior = $modulo->exists ? $modulo->only(['orden', 'obligatorio']) : [];
             $modulo->fill($valores);
             $modulo->curso_id = $curso->id;
+            $campos = array_keys(array_intersect_key($modulo->getDirty(), $valores));
             $modulo->save();
-            $this->auditoria->registrar($actor, $institucion, 'contenido.modulo.guardar', $modulo, ['anterior' => $anterior, 'nuevo' => $modulo->getAttributes()]);
+            $this->auditoria->registrar($actor, $institucion, 'contenido.modulo.guardar', $modulo, [
+                'curso_id' => $curso->id, 'campos_modificados' => $campos,
+                'anterior' => $anterior, 'nuevo' => $modulo->only(['orden', 'obligatorio']),
+            ]);
 
             return $modulo;
         });
@@ -82,12 +86,15 @@ final class ContenidoCursoService
             }
             $this->campos($datos, ['titulo', 'tipo', 'url_externa', 'orden']);
             $valores = $this->validarMaterial($datos, $modulo, $material);
-            $anterior = $material->getAttributes();
             $material->fill($valores);
             $material->modulo_id = $modulo->id;
             $material->publicado = false;
+            $campos = array_keys(array_intersect_key($material->getDirty(), $valores));
             $material->save();
-            $this->auditoria->registrar($actor, $institucion, 'contenido.material.guardar', $material, ['anterior' => $anterior, 'nuevo' => $material->getAttributes()]);
+            $this->auditoria->registrar($actor, $institucion, 'contenido.material.guardar', $material, [
+                'curso_id' => $curso->id, 'modulo_id' => $modulo->id, 'campos_modificados' => $campos,
+                'enlace_modificado' => in_array('url_externa', $campos, true),
+            ]);
 
             return $material;
         });
