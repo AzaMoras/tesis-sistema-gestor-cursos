@@ -19,6 +19,11 @@ directa 2001:a0a:a0a:a0a 2001:a0a:a0a:a0a::1
 directa 2001:a0a:a0a:a0a 2001:a0a:a0a:a0a:a0a:a0a:a0a:a0a
 directa 2001:2222:5c5c:2424 2001:2222:5c5c:2424::1
 directa 2001:2222:5c5c:2424 2001:2222:5c5c:2424:a:b:c:a
+# Claves distintas cuyos bytes se leen como el mismo número: 00000001 y 0000001., 0001 y 001.
+directa 3030:3030:3030:3031 3030:3030:3030:3031::1
+directa 3030:3030:3030:312e 3030:3030:3030:312e::1
+directa 48.48.48.49 48.48.48.49
+directa 48.48.49.46 48.48.49.46
 # IPv4 nativa y mapeada en IPv6 son el mismo origen.
 directa 192.0.2.1 192.0.2.1
 mapeada 192.0.2.1 192.0.2.1

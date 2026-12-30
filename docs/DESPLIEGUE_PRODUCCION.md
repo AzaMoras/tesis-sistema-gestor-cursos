@@ -133,7 +133,7 @@ Si algún día se antepone un proxy o una CDN, esta configuración tomará su di
 
 ### Estado en Hostinger
 
-El 29 de diciembre de 2026 se comprobó que IPv6 llegaba con la puerta de enlace de Docker, y se retiró el registro AAAA como medida provisional. **La configuración con IPv6 está ensayada en un servidor simulado, pero no aplicada en producción (Issue #70).**
+El 29 de diciembre de 2026 se comprobó que IPv6 llegaba con la puerta de enlace de Docker, y se retiró el registro AAAA como medida provisional. Tenía un TTL de 14400 segundos, y su ausencia ya estaba comprobada a las 21:52 UTC. Para la primera activación, usa `2026-12-29 21:52 UTC` y `14400`. **La configuración con IPv6 está ensayada en un servidor simulado, pero no aplicada en producción (Issue #70).**
 
 ### Activar IPv6 en una instalación existente
 
@@ -141,18 +141,58 @@ Hazlo con la versión nueva ya desplegada y estable, como un cambio separado. Re
 
 **El registro AAAA se publica al final.** Hasta entonces, un fallo de IPv6 no afecta a los visitantes. Pega cada bloque completo y no continúes si falta su mensaje final en mayúsculas.
 
-**1. Comprobar.** Este bloque solo lee. Se detiene si el registro AAAA sigue publicado, si el archivo de Nginx del servidor tiene cambios propios o si el servidor puede perder su ruta IPv6:
+**1. Comprobar.** Define primero las funciones. Requieren `dig`, del paquete `bind9-dnsutils`. Sustituye `RETIRADO` por el momento en que se comprobó la última retirada del registro AAAA, en el formato `2026-12-29 21:00 UTC`, y `TTL` por la vigencia que tenía, en segundos. Si no quedó anotada, consulta el historial de la zona; no la supongas:
 
 ```bash
+retirado='RETIRADO'
+ttl_anterior='TTL'
 dominio=$(sed -n 's/^AULA_DOMAIN=//p' "$version")
 ruta6() { ip -6 route show default | sed 's/ expires [0-9]*sec//'; }
-sin_aaaa() { local s=0; curl -6 -s -o /dev/null -m 10 "$sitio/up" || s=$?
-  [ "$s" -eq 6 ] || { echo 'El dominio todavía tiene IPv6 en DNS'; return 1; }; }
+# Exige que curl termine bien y que la respuesta sea exactamente 200.
+responde() { local codigo salida=0
+  codigo=$(curl "$@" -sS -m 10 -o /dev/null -w '%{http_code}' "$sitio/up") || salida=$?
+  echo "IPv${1#-}: HTTP $codigo, salida de curl $salida"
+  [ "$salida" = 0 ] && [ "$codigo" = 200 ]; }
+# Servidores autoritativos del dominio o de la zona que lo contiene.
+autoritativos() { local zona=$dominio lista
+  while [[ "$zona" == *.* ]]; do
+    lista=$(dig -4 +short +time=3 +tries=2 NS "$zona") || break
+    lista=$(grep -E '^[A-Za-z0-9._-]+[.]$' <<< "$lista") && { echo "$lista"; return 0; }
+    zona=${zona#*.}
+  done
+  echo 'DNS SIN COMPROBAR: no se obtuvieron los servidores autoritativos' >&2; return 1; }
+aaaa() { dig -4 +norecurse +noall +comments +answer +time=3 +tries=2 AAAA "$dominio" "@$1"; }
+# Exige que todos respondan con autoridad, sin error y sin ningún registro.
+sin_aaaa() { local servidores servidor r
+  servidores=$(autoritativos) || return 1
+  for servidor in $servidores; do
+    r=$(aaaa "$servidor") || { echo "DNS SIN COMPROBAR: $servidor no responde"; return 1; }
+    grep -q 'status: NOERROR,' <<< "$r" && grep -qE '^;; flags:[^;]* aa[ ;]' <<< "$r" ||
+      { echo "DNS SIN COMPROBAR: respuesta no válida de $servidor"; return 1; }
+    grep -q ' ANSWER: 0,' <<< "$r" || { echo "$servidor todavía publica un AAAA o un alias"; return 1; }
+  done
+  date -u '+Sin AAAA en los servidores autoritativos: %F %H:%M UTC'; }
+# Exige que haya vencido el TTL que tenía el registro al retirarlo.
+ttl_vencido() { local inicio faltan publicado=0
+  [[ "$retirado" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}\ UTC$ && "$ttl_anterior" =~ ^[1-9][0-9]{0,6}$ ]] &&
+    inicio=$(date -d "$retirado" +%s) || { echo 'Faltan la fecha de retirada o el TTL anterior'; return 1; }
+  [ "$inicio" -le "$(date +%s)" ] || { echo 'La fecha de retirada es futura'; return 1; }
+  [ ! -e .docker/production/aaaa.publicado ] || publicado=$(cat .docker/production/aaaa.publicado)
+  [ "$inicio" -ge "$publicado" ] || { echo 'La fecha de retirada es anterior a la última publicación'; return 1; }
+  # La fecha se anota sin segundos: se añade un minuto.
+  faltan=$((inicio + 60 + ttl_anterior - $(date +%s)))
+  [ "$faltan" -le 0 ] || { echo "El AAAA puede seguir en cachés: espera $faltan segundos"; return 1; }; }
+```
+
+Este bloque solo lee. Se detiene si el registro AAAA sigue publicado o en cachés, si no puede comprobarlo, si el archivo de Nginx del servidor tiene cambios propios o si el servidor puede perder su ruta IPv6:
+
+```bash
 (
 set -euo pipefail
 docker version --format 'Docker {{.Server.Version}}'
 docker compose version
 sin_aaaa
+ttl_vencido
 git -C "$fuente/repo" show 3120304:nginx/production.conf | sed "s/aula[.]invalid/$dominio/g" | cmp - .docker/production/nginx.conf
 [ -n "$(ruta6)" ] || { echo 'El servidor no tiene ruta IPv6'; exit 1; }
 ruta6
@@ -194,7 +234,7 @@ echo 'ARCHIVOS PREPARADOS'
 
 El archivo adicional permite conservar el Compose del servidor. Una instalación nueva no lo necesita, porque `compose.prod.yaml` ya incluye la red.
 
-**3. Recrear Nginx.** Exige un 200 por IPv4 y otro por IPv6 desde el propio servidor, y que la ruta IPv6 no cambie:
+**3. Recrear Nginx.** Exige un 200 exacto por IPv4 y otro por IPv6 desde el propio servidor, sin errores de `curl`, y que la ruta IPv6 no cambie:
 
 ```bash
 archivos+=(-f "$directorio/compose.ipv6.yaml")
@@ -206,8 +246,8 @@ dc run -T --rm --no-deps nginx nginx -t
 dc up -d --no-build --no-deps --force-recreate --wait nginx
 [ "$(docker network inspect "${proyecto}_edge" --format '{{.EnableIPv6}}')" = true ]
 propia=$(ip -6 route get 2001:db8::1 | sed -n 's/.* src \([^ ]*\).*/\1/p')
-curl -4 -fsS -m 10 -o /dev/null -w 'IPv4 %{http_code}\n' "$sitio/up"
-curl -6 -fsS -m 10 -o /dev/null -w 'IPv6 %{http_code}\n' --resolve "$dominio:443:[$propia]" "$sitio/up"
+responde -4
+responde -6 --resolve "$dominio:443:[$propia]"
 [ "$(ruta6)" = "$antes" ] || { echo 'Cambió la ruta IPv6 del servidor'; exit 1; }
 echo 'NGINX RESPONDE EN IPv4 E IPv6. FALTA COMPROBAR EL ORIGEN DESDE FUERA'
 ) < /dev/null
@@ -245,7 +285,13 @@ echo 'ORIGEN COMPROBADO'
 
 Repítelo con dos conexiones IPv4. Detrás de un router, `curl` muestra la dirección privada: usa la pública. Si no coincide alguna, no publiques el registro AAAA y desactiva IPv6. En la evidencia anota solo los resultados, sin direcciones.
 
-**5. Publicar el registro AAAA** solo con `ORIGEN COMPROBADO` y autorización. Después:
+**5. Publicar el registro AAAA** solo con `ORIGEN COMPROBADO` y autorización. Antes de crearlo, anota el momento en el servidor. Así, la desactivación no aceptará una fecha de retirada antigua:
+
+```bash
+date +%s > .docker/production/aaaa.publicado
+```
+
+Después de publicarlo:
 
 - Repite la solicitud externa sin `--resolve`.
 - Comprueba la renovación con `certbot renew --dry-run`. Let's Encrypt usa IPv6 cuando existe ese registro. [IPv6 en Let's Encrypt](https://letsencrypt.org/docs/ipv6-support/)
@@ -270,7 +316,20 @@ Las solicitudes hechas desde el propio servidor pueden sumar en `pasarela de Doc
 
 ### Desactivar IPv6
 
-Hazlo si falla alguna comprobación, si el servidor pierde su ruta IPv6 o si los visitantes vuelven a aparecer con la dirección de Docker. Si el registro AAAA está publicado, **retíralo antes** y espera a que venza su vigencia: el bloque se detiene mientras el dominio tenga IPv6. Si abriste otra sesión, repite antes el paso 1 de la guía de Hostinger y las cuatro primeras líneas del paso 1 de este apartado.
+Hazlo si falla alguna comprobación, si el servidor pierde su ruta IPv6 o si los visitantes vuelven a aparecer con la dirección de Docker. Si abriste otra sesión, repite antes el paso 1 de la guía de Hostinger y las definiciones del paso 1 de este apartado.
+
+Si el registro AAAA está publicado, **retíralo antes**:
+
+1. Anota su TTL, el segundo dato de cada línea. Si los servidores muestran valores distintos, usa el mayor:
+
+   ```bash
+   for servidor in $(autoritativos); do aaaa "$servidor" | grep -w AAAA | grep -v '^;'; done
+   ```
+
+2. Retira el registro y ejecuta `sin_aaaa` hasta que confirme la ausencia.
+3. Asigna a `retirado` la fecha que muestra y a `ttl_anterior` el TTL anotado.
+
+Si no llegó a publicarse, conserva los valores usados al activar. El bloque se detiene mientras el registro siga publicado o en cachés, y también si no puede comprobarlo:
 
 ```bash
 archivos=()
@@ -278,12 +337,13 @@ for ruta in "${rutas[@]}"; do [[ "$ruta" == */compose.ipv6.yaml ]] || archivos+=
 (
 set -euo pipefail
 sin_aaaa
+ttl_vencido
 [ -s .docker/production/nginx.conf.sin-ipv6 ] || { echo 'Falta la configuración anterior de Nginx'; exit 1; }
 cp -p .docker/production/nginx.conf.sin-ipv6 .docker/production/nginx.conf
 dc config --quiet
 dc run -T --rm --no-deps nginx nginx -t
 dc up -d --no-build --no-deps --force-recreate --wait nginx
-curl -4 -fsS -m 10 -o /dev/null -w 'IPv4 %{http_code}\n' "$sitio/up"
+responde -4
 if docker network inspect "${proyecto}_edge" >/dev/null 2>&1; then docker network rm "${proyecto}_edge"; fi
 rm -f compose.ipv6.yaml .docker/production/nginx.conf.sin-ipv6
 echo 'IPv6 DESACTIVADO'

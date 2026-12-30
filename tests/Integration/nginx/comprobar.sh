@@ -23,6 +23,7 @@ until curl -s -o /dev/null http://127.0.0.1:8090/; do
 done
 
 # 1. Dos direcciones comparten clave si, y solo si, pertenecen a la misma red.
+# Las comillas vacías obligan a awk a comparar texto: «0001» y «001.» son el mismo número.
 : > claves
 while read -r entrada red ip; do
     : > /tmp/claves.log
@@ -34,7 +35,7 @@ while read -r entrada red ip; do
     printf '%s\t%s\t%s\n' "$red" "$vista" "${registro#* }" >> claves
 done < casos
 awk -F '\t' '
-    { red[NR] = $1; ip[NR] = $2; clave[NR] = $3 }
+    { red[NR] = $1 ""; ip[NR] = $2; clave[NR] = $3 "" }
     END {
         for (i = 1; i <= NR; i++) for (j = i + 1; j <= NR; j++) {
             pares++
