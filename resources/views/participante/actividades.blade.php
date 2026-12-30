@@ -83,8 +83,16 @@
                         'vencida' => 'Vencido',
                         default => 'Pendiente de revisión',
                     } }}
+                        @php($respuestas = $entrega->respuestas_json ?? [])
+                        @php($tipoEvidencia = $entrega->versionActividad?->formato)
+                        {{-- Sin versión, solo se reconocen las claves históricas de evidencia individual. --}}
+                        @php($historica = $entrega->actividad_version_id === null && !isset($respuestas['opciones']))
                         @if ($entrega->ruta_evidencia)
                             · <a href="{{ route('aula.entregas.archivo', [$inscripcion->id, $entrega->id]) }}">Descargar mi evidencia</a>
+                        @elseif (($tipoEvidencia === 'texto' || $historica) && is_string($respuestas['texto'] ?? null))
+                            <p>Texto enviado: {{ $respuestas['texto'] }}</p>
+                        @elseif (($tipoEvidencia === 'enlace' || $historica) && \App\Services\Soporte\UrlMaterial::segura($respuestas['enlace'] ?? null))
+                            <p>Enlace enviado: <a href="{{ $respuestas['enlace'] }}" rel="noreferrer">{{ $respuestas['enlace'] }}</a></p>
                         @endif
                         @if ($entrega->evaluacion?->retroalimentacion) <p>{{ $entrega->evaluacion->retroalimentacion }}</p> @endif
                     </li>
