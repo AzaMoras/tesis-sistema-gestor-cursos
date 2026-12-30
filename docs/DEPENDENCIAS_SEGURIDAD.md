@@ -50,3 +50,50 @@ La suite usa SQLite en memoria. El correo de verificación con enlace produjo el
 - Los avisos corresponden a la fecha de revisión. Las auditorías deben repetirse antes del despliegue definitivo.
 
 Para revertir, restaura los tres archivos de dependencias y ejecuta `composer install` y `npm ci`. No hay cambios de base de datos.
+
+# Revisión del 30 de diciembre de 2026
+
+`composer audit --locked` mostraba cuatro avisos nuevos sobre `main` en `7d9467c`. Se aplicó el mismo criterio que en la revisión anterior: instalar la versión corregida mínima de cada paquete afectado. La corrección se comprobó sobre `main` en `3dfeb33`, que ya incluye los PR 86, 87 y 88.
+
+## Avisos corregidos el 30 de diciembre
+
+| Paquete | Antes | Ahora | Avisos | Gravedad |
+|---|---|---|---|---|
+| egulias/email-validator | 4.0.5 | 4.0.7 | GHSA-gqww-hx7q-rvqm y GHSA-8fc8-4g95-gg3h | Alta |
+| league/commonmark | 2.11.1 | 2.12.0 | GHSA-5gh6-chcf-gvwv | Media |
+| nette/utils | 4.1.6 | 4.1.7 | GHSA-hccp-p4jh-xqp3 | Baja |
+
+Los tres son dependencias de producción que llegan a través de Laravel; ninguno es exclusivo de desarrollo. Solo cambia `composer.lock`. CommonMark 2.13.1 también estaba disponible, pero no es necesaria para corregir el aviso e incluye cambios ajenos a él.
+
+## Aplicabilidad en Aula Verde
+
+| Aviso | Qué permite | Uso en la aplicación |
+|---|---|---|
+| GHSA-gqww-hx7q-rvqm | Inyectar órdenes SMTP con un salto de línea dentro del correo | La regla `email` de Laravel rechaza cualquier CR o LF antes de llamar al paquete y Symfony Mime rechaza los caracteres de control |
+| GHSA-8fc8-4g95-gg3h | Consumir CPU con un dominio Unicode muy largo | La regla `email` de Laravel rechaza las direcciones de más de 254 bytes antes de llamar al paquete |
+| GHSA-5gh6-chcf-gvwv | Agotar recursos con muchas URL incrustadas | La aplicación no activa `EmbedExtension` |
+| GHSA-hccp-p4jh-xqp3 | Consumir CPU en `Strings::toAscii()` y `webalize()` | La aplicación no usa estas funciones; el paquete solo da soporte a la configuración de CommonMark |
+
+No se encontró una vía de explotación en el uso actual. Es una revisión del código, no una prueba de penetración.
+
+## Resultados del 30 de diciembre
+
+| Comprobación | Resultado |
+|---|---|
+| `composer audit --locked` | De cuatro avisos a ninguno |
+| `npm audit` | Sin avisos |
+| Suite completa en Windows, PHP 8.4.25 | 704 pruebas y 7441 aserciones, sin fallos |
+| Suite completa en la imagen `runtime`, PHP 8.4.29 | 704 pruebas y 7441 aserciones, sin fallos |
+| Imágenes `runtime` y `production` | Compilan |
+
+La suite usa SQLite en memoria y se ejecutó repartida en procesos independientes que suman todas las pruebas. El correo de verificación con enlace produjo el mismo HTML y texto antes y después con cinco nombres, incluidos algunos con Markdown y tablas.
+
+De 21 direcciones comparadas, la regla de Laravel solo cambia en una: ahora acepta dominios con varias etiquetas de 63 caracteres, que son válidos y antes se rechazaban por error.
+
+## Límites del 30 de diciembre
+
+- No se comprobó en Hostinger. Los avisos siguen presentes allí hasta el próximo despliegue autorizado.
+- No se repitieron las migraciones en MariaDB ni el recorrido en el navegador, porque no cambian el esquema ni los recursos.
+- Las auditorías deben repetirse antes del despliegue definitivo.
+
+Para revertir, restaura `composer.lock` y ejecuta `composer install`. No hay cambios de base de datos.
