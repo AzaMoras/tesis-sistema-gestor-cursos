@@ -11,10 +11,12 @@ use App\Models\Entrega;
 use App\Models\Grupo;
 use App\Models\Inscripcion;
 use App\Models\Institucion;
+use App\Models\ListaEspera;
 use App\Models\Participante;
 use App\Models\Rol;
 use App\Models\User;
 use App\Services\InscripcionService;
+use App\Services\ListaEsperaService;
 use App\Services\Soporte\AutorizacionInstitucional;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
@@ -71,15 +73,16 @@ function conectar(string $servidor, string $puerto, string $clave): void
             'driver' => 'mariadb', 'host' => '127.0.0.1', 'port' => $puerto, 'database' => BASE_CANCELACION,
             'username' => USUARIO_CANCELACION, 'password' => $clave, 'prefix' => '', 'charset' => 'utf8mb4',
             'collation' => 'utf8mb4_nopad_bin', 'timezone' => '+00:00', 'strict' => true, 'engine' => 'InnoDB',
-            'isolation_level' => 'REPEATABLE READ',
+            'isolation_level' => config('database.connections.mariadb.isolation_level'),
         ]],
         'cache.default' => 'array',
         'mail.default' => 'array',
         'queue.default' => 'sync',
+        'operacion.lista_espera' => getenv('AULA_CANCELACION_ESPERA') === '1',
     ]);
     comprobar($app->environment('testing') && DB::scalar('SELECT @@hostname') === $servidor
         && DB::scalar('SELECT DATABASE()') === BASE_CANCELACION
-        && DB::scalar('SELECT @@tx_isolation') === 'REPEATABLE-READ', 'Configuración efectiva de pruebas inválida.');
+        && DB::scalar('SELECT @@tx_isolation') === 'READ-COMMITTED', 'Configuración efectiva de pruebas inválida.');
     DB::statement('SET SESSION innodb_lock_wait_timeout = 25');
 }
 
@@ -93,17 +96,17 @@ function iniciarTrabajador(array $entorno, string $operacion, User $usuario, int
     return $proceso;
 }
 
-function esperarBloqueos(array $trabajadores): void
+function esperarBloqueos(array $trabajadores, string $tabla = 'ediciones'): void
 {
-    $fin = microtime(true) + 15;
+    $fin = microtime(true) + 20;
     do {
         foreach ($trabajadores as $proceso) {
             comprobar($proceso->isRunning(), 'Un trabajador terminó antes de alcanzar el bloqueo.');
         }
-        $esperando = array_filter(DB::select('SHOW FULL PROCESSLIST'), static function (object $proceso): bool {
+        $esperando = array_filter(DB::select('SHOW FULL PROCESSLIST'), static function (object $proceso) use ($tabla): bool {
             $sql = strtolower($proceso->Info ?? '');
 
-            return str_contains($sql, 'from `ediciones`') && str_contains($sql, 'for update');
+            return str_contains($sql, 'from `'.$tabla.'`') && str_contains($sql, 'for update');
         });
         if (count($esperando) === count($trabajadores)) {
             return;
@@ -111,7 +114,7 @@ function esperarBloqueos(array $trabajadores): void
         usleep(50_000);
     } while (microtime(true) < $fin);
 
-    throw new RuntimeException('Los trabajadores no alcanzaron simultáneamente el bloqueo de edición.');
+    throw new RuntimeException('Los trabajadores no alcanzaron simultáneamente el bloqueo de '.$tabla.'.');
 }
 
 function resultado(Process $proceso): string
@@ -179,18 +182,95 @@ function probar(array $entorno): void
     echo "OK MariaDB 11.8.9: la entrega concurrente impidió cancelar y conservó la ocupación.\n";
 }
 
+/** Una solicitud válida no debe fallar porque otras personas se inscriban al mismo tiempo. */
+function probarSolicitudesSimultaneas(array $entorno): void
+{
+    $entorno['AULA_CANCELACION_ESPERA'] = '1';
+    $curso = Curso::sole();
+    $institucion = Institucion::sole();
+    $crearGrupo = static function (string $clave, int $cupo) use ($curso): Grupo {
+        $edicion = Edicion::forceCreate(['curso_id' => $curso->id, 'clave' => $clave, 'fecha_inicio' => today(),
+            'fecha_fin' => today()->addMonth(), 'estado' => 'abierta', 'precio' => '0.00', 'moneda' => 'MXN', 'modalidad' => 'autogestionado']);
+
+        return Grupo::forceCreate(['edicion_id' => $edicion->id, 'codigo' => $clave, 'cupo_maximo' => $cupo, 'estado' => 'abierta']);
+    };
+    $crearUsuarios = static function (int $cantidad): array {
+        $usuarios = User::factory()->count($cantidad)->create(['estado_cuenta' => 'activa']);
+        $usuarios->each(fn (User $usuario) => Participante::forceCreate(['user_id' => $usuario->id, 'fecha_alta' => today()]));
+
+        return $usuarios->all();
+    };
+    // Todas las solicitudes esperan el mismo bloqueo antes de que se libere.
+    $enviar = static function (array $solicitudes, string $operacion, Closure $bloquear, string $tabla = 'ediciones') use ($entorno, $curso, $institucion): array {
+        $trabajadores = DB::transaction(function () use ($solicitudes, $operacion, $bloquear, $tabla, $entorno, $curso, $institucion): array {
+            $bloquear();
+            $trabajadores = array_map(static fn (array $solicitud): Process => iniciarTrabajador(
+                $entorno, $operacion, $solicitud[0], $institucion->id, $curso->id, $solicitud[1]->id), $solicitudes);
+            esperarBloqueos($trabajadores, $tabla);
+
+            return $trabajadores;
+        });
+
+        return array_count_values(array_map(resultado(...), $trabajadores));
+    };
+    $bloquearEdiciones = static fn (Grupo ...$grupos): Closure => static fn () => Edicion::query()
+        ->whereKey(array_map(static fn (Grupo $grupo): int => $grupo->edicion_id, $grupos))->lockForUpdate()->get();
+    $comprobarAltas = static function (array $respuestas, int $esperadas, array $rechazos, Grupo ...$grupos): void {
+        $ids = Inscripcion::whereIn('grupo_id', array_column($grupos, 'id'))->where('estado', 'confirmada')->pluck('id');
+        ksort($respuestas);
+        $previstas = ['confirmada' => $esperadas] + $rechazos;
+        ksort($previstas);
+        comprobar($respuestas === $previstas, 'Respuestas inesperadas: '.json_encode($respuestas, JSON_UNESCAPED_UNICODE));
+        comprobar($ids->count() === $esperadas, 'Las inscripciones guardadas no coinciden con las respuestas.');
+        comprobar(Bitacora::where('accion', 'inscripciones.crear')->whereIn('registro_id', $ids)->count() === $esperadas,
+            'Las inscripciones y la bitácora no coinciden.');
+    };
+    $sinCupo = 'cupo: El grupo ya no tiene lugares disponibles.';
+
+    foreach ([['SUFICIENTE', 20, 8], ['INSUFICIENTE', 5, 5]] as [$clave, $cupo, $esperadas]) {
+        $grupo = $crearGrupo($clave, $cupo);
+        $solicitudes = array_map(static fn (User $usuario): array => [$usuario, $grupo], $crearUsuarios(8));
+        $respuestas = $enviar($solicitudes, 'inscribir', $bloquearEdiciones($grupo));
+        $comprobarAltas($respuestas, $esperadas, $esperadas === 8 ? [] : [$sinCupo => 8 - $esperadas], $grupo);
+        echo "OK MariaDB 11.8.9: 8 solicitudes simultáneas para {$cupo} lugares, {$esperadas} inscritas y ningún error.\n";
+    }
+
+    $grupos = [$crearGrupo('CURSO-A', 20), $crearGrupo('CURSO-B', 20)];
+    $solicitudes = array_map(static fn (User $usuario, int $indice): array => [$usuario, $grupos[$indice % 2]], $crearUsuarios(8), range(0, 7));
+    $comprobarAltas($enviar($solicitudes, 'inscribir', $bloquearEdiciones(...$grupos)), 8, [], ...$grupos);
+    echo "OK MariaDB 11.8.9: 8 solicitudes simultáneas en dos ediciones, 8 inscritas y ningún error.\n";
+
+    $grupo = $crearGrupo('REPETIDA', 20);
+    [$usuario] = $crearUsuarios(1);
+    $respuestas = $enviar(array_fill(0, 4, [$usuario, $grupo]), 'inscribir',
+        static fn () => User::query()->whereKey($usuario->id)->lockForUpdate()->firstOrFail(), 'users');
+    $comprobarAltas($respuestas, 1, ['inscripcion: Ya existe una inscripción de este participante al grupo, incluso si fue cancelada.' => 3], $grupo);
+    echo "OK MariaDB 11.8.9: 4 solicitudes simultáneas de la misma persona, una sola inscripción.\n";
+
+    $grupo = $crearGrupo('ESPERA', 1);
+    $usuarios = $crearUsuarios(9);
+    app(InscripcionService::class)->inscribirGratuita(array_pop($usuarios), $curso->id, $grupo->id);
+    $solicitudes = array_map(static fn (User $usuario): array => [$usuario, $grupo], $usuarios);
+    $respuestas = $enviar($solicitudes, 'esperar', $bloquearEdiciones($grupo));
+    $posiciones = ListaEspera::where('grupo_id', $grupo->id)->orderBy('posicion')->pluck('posicion')->map(fn ($posicion) => (int) $posicion)->all();
+    comprobar($respuestas === [ListaEspera::ESPERANDO => 8] && $posiciones === range(1, 8), 'La lista de espera perdió solicitudes o repitió lugares.');
+    echo "OK MariaDB 11.8.9: 8 solicitudes simultáneas a la lista de espera, 8 lugares consecutivos.\n";
+}
+
 $contenedor = null;
 $salida = 0;
 try {
     if ($argc > 1) {
-        comprobar($argc === 6 && in_array($argv[1], ['cancelar', 'inscribir'], true), 'Operación de prueba inválida.');
+        comprobar($argc === 6 && in_array($argv[1], ['cancelar', 'inscribir', 'esperar'], true), 'Operación de prueba inválida.');
         conectar((string) getenv('AULA_CANCELACION_SERVIDOR'), (string) getenv('AULA_CANCELACION_PUERTO'), (string) getenv('AULA_CANCELACION_CLAVE'));
         $actor = User::findOrFail((int) $argv[2]);
         $servicio = app(InscripcionService::class);
         try {
-            $resultado = $argv[1] === 'cancelar'
-                ? $servicio->cancelar($actor, (int) $argv[3], (int) $argv[4], 'Motivo del trabajador.')
-                : $servicio->inscribirGratuita($actor, (int) $argv[4], (int) $argv[5]);
+            $resultado = match ($argv[1]) {
+                'cancelar' => $servicio->cancelar($actor, (int) $argv[3], (int) $argv[4], 'Motivo del trabajador.'),
+                'inscribir' => $servicio->inscribirGratuita($actor, (int) $argv[4], (int) $argv[5]),
+                'esperar' => app(ListaEsperaService::class)->solicitar($actor, (int) $argv[4], (int) $argv[5]),
+            };
             echo $resultado->estado;
         } catch (ValidationException $error) {
             $errores = $error->errors();
@@ -210,9 +290,11 @@ try {
         comprobar((bool) preg_match('/^127\.0\.0\.1:(\d+)$/D', $publicacion, $direccion), 'Docker no publicó el puerto exclusivamente en loopback.');
         $puerto = $direccion[1];
         conectar($servidor, $puerto, $clave);
-        probar([
+        $entorno = [
             'AULA_CANCELACION_SERVIDOR' => $servidor, 'AULA_CANCELACION_PUERTO' => $puerto, 'AULA_CANCELACION_CLAVE' => $clave,
-        ]);
+        ];
+        probar($entorno);
+        probarSolicitudesSimultaneas($entorno);
     }
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage().PHP_EOL);

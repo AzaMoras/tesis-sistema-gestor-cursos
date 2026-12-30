@@ -57,7 +57,7 @@ function conectar(): void
             'driver' => 'mariadb', 'host' => '127.0.0.1', 'port' => $puerto, 'database' => BASE_ENSAYO,
             'username' => 'aula66', 'password' => $clave, 'prefix' => '', 'charset' => 'utf8mb4',
             'collation' => 'utf8mb4_nopad_bin', 'timezone' => '+00:00', 'strict' => true,
-            'engine' => 'InnoDB', 'isolation_level' => 'REPEATABLE READ',
+            'engine' => 'InnoDB', 'isolation_level' => config('database.connections.mariadb.isolation_level'),
         ]],
         'cache.default' => 'array',
         'mail.default' => 'array',
@@ -67,7 +67,7 @@ function conectar(): void
     $instancia = DB::selectOne('SELECT @@datadir AS ruta, @@port AS puerto, @@tx_isolation AS aislamiento, DATABASE() AS esquema, VERSION() AS version');
     comprobar($app->environment('testing') && realpath($instancia->ruta) === $directorio
         && (int) $instancia->puerto === $puerto && $instancia->esquema === BASE_ENSAYO
-        && $instancia->aislamiento === 'REPEATABLE-READ' && str_contains($instancia->version, 'MariaDB'), 'La conexión no corresponde a la instancia aislada.');
+        && $instancia->aislamiento === 'READ-COMMITTED' && str_contains($instancia->version, 'MariaDB'), 'La conexión no corresponde a la instancia aislada.');
     DB::statement('SET SESSION innodb_lock_wait_timeout = 20');
 }
 

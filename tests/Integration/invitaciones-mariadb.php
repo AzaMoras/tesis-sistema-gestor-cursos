@@ -50,6 +50,7 @@ config([
         'driver' => 'mariadb', 'host' => $dockerAislado ? 'db' : '127.0.0.1', 'port' => $dockerAislado ? 3306 : 33357, 'database' => $base,
         'username' => 'root', 'password' => getenv('ISSUE57_DB_PASSWORD'),
         'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci', 'strict' => true, 'prefix' => '',
+        'isolation_level' => config('database.connections.mariadb.isolation_level'),
     ]],
     'invitaciones.enabled' => true,
     'session.driver' => 'database',
