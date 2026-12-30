@@ -13,8 +13,11 @@ final class VigenciaAcademicaController extends Controller
     {
         $vigencia->activar($request->user(), $institucion, $inscripcion, $grupo);
 
-        return redirect()->route('gestion.grupos.show', [$institucion, $grupo])
-            ->with('status', 'Acceso académico activado.');
+        $puedeVerGrupo = $request->user()->permisosEnInstitucion($institucion)
+            ->where('permisos.clave', 'cursos.gestionar')->exists();
+        $destino = $puedeVerGrupo ? route('gestion.grupos.show', [$institucion, $grupo]) : route('cuenta');
+
+        return redirect()->to($destino)->with('status', 'Acceso académico activado.');
     }
 
     public function prorrogar(Request $request, int $inscripcion, AulaVirtualService $aula, VigenciaAccesoService $vigencia): RedirectResponse
