@@ -48,6 +48,7 @@
 - **RN-EVA-08:** actividades de respuesta objetiva pueden calificarse automáticamente con banco y respuestas; evidencias abiertas requieren revisión humana. Proteger respuestas correctas hasta el momento autorizado por la política académica.
 - **RN-EVA-09:** la regla de selección de nota (por ejemplo, mejor intento) debe definirse y publicarse por curso; valor inicial propuesto: mejor intento válido. No cambiar retroactivamente después de recibir intentos, salvo proceso auditado.
 - **RN-EVA-10:** ningún estudiante puede abrir finales con acceso vencido, salvo prórroga válida; permitir revisar sus resultados e historial cuando la cuenta esté activa.
+- **RN-EVA-11:** todas las actividades se califican de 0 a 100 puntos y la calificación mínima se compara en esa escala. El servidor rechaza publicar una actividad o una revisión con otro puntaje máximo. Las versiones, los intentos y las calificaciones anteriores se conservan sin recalcular.
 
 ## Instructores y materiales
 

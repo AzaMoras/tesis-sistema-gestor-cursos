@@ -70,7 +70,7 @@ echo 'INSTALACIÓN IDENTIFICADA'
 
 ### 2. Comprobar los datos
 
-Las tres primeras migraciones se detienen si encuentran registros inconsistentes. Esta consulta de solo lectura los cuenta antes del corte:
+Las tres primeras migraciones se detienen si encuentran registros inconsistentes. Además, las actividades solo admiten 100 puntos como máximo (RN-EVA-11). Esta consulta de solo lectura cuenta ambos casos antes del corte:
 
 ```bash
 dc exec -T db sh -ec 'export MYSQL_PWD="$MARIADB_PASSWORD"
@@ -92,7 +92,9 @@ WHERE (a.curso_id IS NULL AND a.modulo_id IS NULL AND a.grupo_id IS NULL)
 UNION ALL
 SELECT 'invitaciones', COUNT(*)
 FROM invitaciones_cuenta v LEFT JOIN usuario_rol a ON a.id = v.asignacion_id LEFT JOIN users u ON u.id = COALESCE(a.user_id, v.user_id)
-WHERE u.id IS NULL OR (v.asignacion_id IS NOT NULL AND (a.id IS NULL OR a.user_id <> v.user_id));
+WHERE u.id IS NULL OR (v.asignacion_id IS NOT NULL AND (a.id IS NULL OR a.user_id <> v.user_id))
+UNION ALL
+SELECT 'escala', COUNT(*) FROM actividades WHERE puntaje_maximo <> 100;
 SELECT (SELECT COUNT(*) FROM users) AS usuarios, (SELECT COUNT(*) FROM cursos) AS cursos, (SELECT COUNT(*) FROM inscripciones) AS inscripciones,
   (SELECT COUNT(*) FROM actividades) AS actividades, (SELECT COUNT(*) FROM entregas) AS entregas, (SELECT COUNT(*) FROM invitaciones_cuenta) AS invitaciones,
   (SELECT COUNT(*) FROM constancias) AS constancias, (SELECT COUNT(*) FROM lista_espera) AS lista_espera, (SELECT COUNT(*) FROM jobs) AS correos_en_cola;
@@ -100,7 +102,7 @@ ROLLBACK;
 SQL
 ```
 
-Los tres resultados deben ser `0`. Si alguno no lo es, no corrijas datos: conserva la salida e investiga la pertenencia con el equipo.
+Los cuatro resultados deben ser `0`. Si alguno no lo es, detente y no corrijas datos: conserva la salida e investígala con el equipo.
 
 ### 3. Construir la versión nueva
 
@@ -173,7 +175,9 @@ dr exec -T db sh -ec 'export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"
   exec mariadb -uroot --table "$MARIADB_DATABASE" -e "
     SELECT (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()) AS tablas,
       (SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE()) AS claves_foraneas,
-      (SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()) AS disparadores"'
+      (SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()) AS disparadores,
+      (SELECT COUNT(*) FROM actividades WHERE puntaje_maximo <> 100) AS actividades_otro_maximo,
+      (SELECT COUNT(*) FROM actividad_versiones WHERE puntaje_maximo <> 100) AS versiones_otro_maximo"'
 echo 'ENSAYO TERMINADO'
 ) < /dev/null
 ```
@@ -182,6 +186,7 @@ Resultado esperado:
 
 - 51 migraciones, 51 tablas, 73 claves foráneas y 23 disparadores.
 - Las únicas diferencias de filas son `migrations`, de 46 a 51, y seis tablas nuevas vacías.
+- `actividades_otro_maximo` y `versiones_otro_maximo` en `0`. Con otro valor, no continúes con el corte.
 
 No inicies `nginx`, `scheduler` ni `mail-worker` en el proyecto de ensayo: procesarían ofertas y correos de la copia. Para terminar, `dr down` retira los contenedores y conserva los volúmenes, que contienen datos reales. Protégelos y acuerda cuándo eliminarlos.
 

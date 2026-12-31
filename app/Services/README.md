@@ -180,7 +180,9 @@ los servicios rechazan discrepancias en lugar de convertir monedas.
 
 `registrar()` valida entrega, curso, módulo, grupo, inscripción confirmada,
 intento permitido y puntaje entre cero y `puntaje_maximo`, compatible con
-`DECIMAL(8,2)`. Registra evaluación manual y auditoría en la misma transacción.
+`DECIMAL(8,2)`. Las actividades solo se publican con un máximo de 100 puntos
+(RN-EVA-11): `ActividadesAcademicas` rechaza otro valor. Registra evaluación manual
+y auditoría en la misma transacción.
 Un reintento idéntico devuelve la evaluación existente; una corrección diferente
 se bloquea hasta definir su política.
 

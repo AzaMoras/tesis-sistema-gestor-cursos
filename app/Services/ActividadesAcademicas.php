@@ -152,6 +152,9 @@ final class ActividadesAcademicas
 
     private function publicar(User $actor, int $institucion, Grupo $grupo, Actividad $actividad, ActividadVersion $version, ?int $anterior = null): void
     {
+        if ((float) $version->puntaje_maximo !== 100.0) {
+            $this->rechazar('actividad', 'Las actividades se califican de 0 a 100 puntos.');
+        }
         $version->forceFill(['publicada_at' => now()])->save();
         $actividad->forceFill(['estado' => 'publicada'])->save();
         $this->auditoria->registrar($actor, $institucion, 'actividades.publicar', $actividad, [
