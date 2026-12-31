@@ -63,9 +63,9 @@
                                 <small class="text-muted">Cuenta global: @include('gestion.usuarios.estado-global')</small>
                                 <x-estado-invitacion :usuario="$usuario" />
                             </td>
-                            <td role="cell"><span class="panel-columna">Correo</span>{{ $usuario->email }}</td>
+                            <td role="cell"><span class="panel-columna" aria-hidden="true">Correo</span>{{ $usuario->email }}</td>
                             <td role="cell">
-                                <span class="panel-columna">Roles</span>
+                                <span class="panel-columna" aria-hidden="true">Roles</span>
                                 <ul class="panel-roles">
                                     @foreach ($usuario->asignacionesInstitucionales as $asignacion)
                                         @php
@@ -79,7 +79,7 @@
                                     @endforeach
                                 </ul>
                             </td>
-                            <td role="cell"><span class="panel-columna">Acceso</span><span class="gestion-estado" data-estado="{{ $estado }}">{{ $etiquetaAcceso }}</span></td>
+                            <td role="cell"><span class="panel-columna" aria-hidden="true">Acceso</span><span class="gestion-estado" data-estado="{{ $estado }}">{{ $etiquetaAcceso }}</span></td>
                             <td role="cell"><a class="btn btn-outline" href="{{ route('gestion.usuarios.show', [$institucion, $usuario]) }}" aria-label="Consultar a {{ $usuario->name }}">Consultar</a></td>
                         </tr>
                     @endforeach

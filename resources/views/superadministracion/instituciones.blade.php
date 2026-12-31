@@ -30,8 +30,8 @@
                     @foreach ($instituciones as $institucion)
                         <tr role="row">
                             <td role="cell" class="panel-celda-identidad"><strong>{{ $institucion->nombre }}</strong><small class="text-muted">{{ $institucion->slug }}</small></td>
-                            <td role="cell"><span class="panel-columna">Estado</span><span class="gestion-estado" data-estado="{{ $institucion->estado }}">{{ $institucion->estado === 'activa' ? 'Activa' : 'No activa' }}</span></td>
-                            <td role="cell"><span class="panel-columna">Administradores asignados</span>{{ $institucion->administradores_count }}</td>
+                            <td role="cell"><span class="panel-columna" aria-hidden="true">Estado</span><span class="gestion-estado" data-estado="{{ $institucion->estado }}">{{ $institucion->estado === 'activa' ? 'Activa' : 'No activa' }}</span></td>
+                            <td role="cell"><span class="panel-columna" aria-hidden="true">Administradores asignados</span>{{ $institucion->administradores_count }}</td>
                             <td role="cell"><a class="btn btn-outline" href="{{ route('superadministracion.instituciones.detalle', $institucion) }}" aria-label="Consultar {{ $institucion->nombre }}">Consultar</a></td>
                         </tr>
                     @endforeach

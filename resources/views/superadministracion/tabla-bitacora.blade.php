@@ -18,11 +18,11 @@
                                 <details class="panel-motivo"><summary>Ver motivo</summary><p>{{ $registro->detalles_json['motivo'] }}</p></details>
                             @endif
                         </td>
-                        <td role="cell"><span class="panel-columna">Fecha</span><time datetime="{{ $registro->fecha_accion->toIso8601String() }}">{{ $registro->fecha_accion->copy()->setTimezone(\App\Services\ConsultaAdministracionInstitucional::ZONA_HISTORIAL)->format('d/m/Y H:i') }}</time></td>
-                        <td role="cell"><span class="panel-columna">Ámbito</span>{{ $registro->institucion?->nombre ?? 'Global' }}</td>
-                        <td role="cell"><span class="panel-columna">Responsable</span>{{ $registro->usuario?->name ?? 'Sistema' }}</td>
+                        <td role="cell"><span class="panel-columna" aria-hidden="true">Fecha</span><time datetime="{{ $registro->fecha_accion->toIso8601String() }}">{{ $registro->fecha_accion->copy()->setTimezone(\App\Services\ConsultaAdministracionInstitucional::ZONA_HISTORIAL)->format('d/m/Y H:i') }}</time></td>
+                        <td role="cell"><span class="panel-columna" aria-hidden="true">Ámbito</span>{{ $registro->institucion?->nombre ?? 'Global' }}</td>
+                        <td role="cell"><span class="panel-columna" aria-hidden="true">Responsable</span>{{ $registro->usuario?->name ?? 'Sistema' }}</td>
                         @if ($conDetalles)
-                            <td role="cell"><span class="panel-columna">Referencia</span>{{ $registro->entidad }} #{{ $registro->registro_id }}</td>
+                            <td role="cell"><span class="panel-columna" aria-hidden="true">Referencia</span>{{ $registro->entidad }} #{{ $registro->registro_id }}</td>
                         @endif
                     </tr>
                 @endforeach

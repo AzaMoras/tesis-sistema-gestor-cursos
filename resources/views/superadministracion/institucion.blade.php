@@ -30,8 +30,8 @@
                         @foreach ($administradores as $usuario)
                             <tr role="row">
                                 <td role="cell" class="panel-celda-identidad"><a class="panel-enlace-secundario" href="{{ route('superadministracion.cuentas.detalle', $usuario) }}">{{ $usuario->name }}</a></td>
-                                <td role="cell"><span class="panel-columna">Correo</span>{{ $usuario->email }}</td>
-                                <td role="cell"><span class="panel-columna">Estado global</span>@include('gestion.usuarios.estado-global')</td>
+                                <td role="cell"><span class="panel-columna" aria-hidden="true">Correo</span>{{ $usuario->email }}</td>
+                                <td role="cell"><span class="panel-columna" aria-hidden="true">Estado global</span>@include('gestion.usuarios.estado-global')</td>
                                 <td role="cell">
                                     @if ($institucionGlobal->estado === 'activa' && ! $usuario->is(auth()->user()))
                                         <a class="btn btn-outline" href="{{ route('superadministracion.roles.institucional.confirmar', [$institucionGlobal, $usuario, 'administrador', 'revocar']) }}" aria-label="Revocar la designación de {{ $usuario->name }}">Revocar</a>
