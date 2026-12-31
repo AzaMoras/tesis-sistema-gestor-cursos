@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex">
     <title>@yield('titulo') · Aula Verde</title>
+    <link rel="stylesheet" href="{{ asset('css/manrope.css') }}">
     <script src="{{ asset('js/tema-publico.js') }}"></script>
     <style>
         :root {

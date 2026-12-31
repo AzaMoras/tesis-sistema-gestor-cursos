@@ -1,3 +1,4 @@
+@php($cursoAcceso = request()->routeIs('cursos.show') ? (int) request()->route('curso') : null)
 <header class="public-header">
     <nav class="container public-nav" aria-label="Navegación principal">
         <a class="brand" href="{{ route('inicio') }}"><x-marca-aula-verde /></a>
@@ -20,10 +21,11 @@
                 @if (config('institucional.privacidad.habilitado') === true)
                     <a href="{{ route('privacidad') }}" class="{{ request()->routeIs('privacidad') ? 'is-active' : '' }}" @if(request()->routeIs('privacidad')) aria-current="page" @endif>Aviso de privacidad</a>
                 @endif
+                <x-acceso-publico en-menu :curso="$cursoAcceso" />
             </div>
         </details>
         <div class="header-actions">
-            <x-acceso-publico :curso="request()->routeIs('cursos.show') ? (int) request()->route('curso') : null" />
+            <x-acceso-publico :curso="$cursoAcceso" />
             <button class="btn btn-outline btn-sm theme-toggle" type="button" data-theme-toggle aria-pressed="false" hidden><x-icon name="theme" :size="19" /><span data-theme-label>Modo oscuro</span></button>
         </div>
     </nav>

@@ -1,5 +1,5 @@
-@props(['curso' => null])
-<div class="public-access">
+@props(['curso' => null, 'enMenu' => false])
+<div class="{{ $enMenu ? 'menu-acceso' : 'public-access' }}">
     @auth('web')
         <a class="btn btn-outline btn-sm" href="{{ route('cuenta') }}">Mi cuenta</a>
         <form method="POST" action="{{ route('logout') }}">
