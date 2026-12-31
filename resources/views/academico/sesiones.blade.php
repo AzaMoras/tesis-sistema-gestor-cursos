@@ -21,7 +21,7 @@
 
         @isset($sesion)
             <section class="surface-card gestion-registro" aria-label="Detalle de la sesión">
-                <x-sesion-virtual :sesion="$sesion" :mostrar-enlace="$mostrarEnlace" />
+                <x-sesion-virtual :sesion="$sesion" :mostrar-enlace="$mostrarEnlace" :nivel-encabezado="2" />
                 <p>Responsable: {{ $sesion->instructor?->usuario?->name ?? 'Sin identificar' }}</p>
                 @if ($motivo)<p>Motivo de cancelación: {{ $motivo }}</p>@endif
             </section>
@@ -113,7 +113,7 @@
             <ul class="gestion-lista">
                 @forelse ($sesionesGrupo as $registro)
                     <li class="surface-card gestion-registro">
-                        <x-sesion-virtual :sesion="$registro" :mostrar-enlace="false" />
+                        <x-sesion-virtual :sesion="$registro" :mostrar-enlace="false" :nivel-encabezado="2" />
                         <a class="btn btn-outline" href="{{ route('sesiones.detalle', [$institucion, $grupo->id, $registro->id]) }}">Ver detalle</a>
                     </li>
                 @empty

@@ -30,6 +30,7 @@
 .panel-institucion svg:last-child { margin-inline-start: auto; }
 .panel-controles { display: flex; gap: 8px; align-items: center; grid-column: 3; }
 .panel-controles .btn { white-space: nowrap; padding-inline: 12px; }
+.panel-cabecera .panel-tema { min-width: 144px; justify-content: center; }
 .panel-identidad { display: flex; gap: 9px; align-items: center; margin-inline-end: 8px; max-width: 230px; }
 .panel-avatar, .panel-marca {
     display: inline-grid;
@@ -116,7 +117,7 @@
 .panel-opcion:has(input:checked), .panel-confirmacion:has(input:checked) { border-color: var(--pine-teal); background: var(--pale); }
 .panel-opcion small { display: block; margin-top: 2px; color: var(--muted); font-weight: 400; }
 .auth-form :is(.panel-opcion, .panel-confirmacion) input {
-    flex: 0 0 18px; width: 18px; height: 18px; min-height: 18px; margin: 3px 0 0; padding: 0;
+    flex: 0 0 20px; width: 20px; height: 20px; min-height: 20px; margin: 3px 0 0; padding: 0;
     accent-color: var(--primary);
 }
 .panel-error { color: var(--evergreen); border-inline-start: 3px solid var(--pine-teal); padding-inline-start: 8px; font-size: .85rem; margin-top: 6px; }
@@ -161,11 +162,11 @@
     .panel-tabla td[data-label]::before { content: attr(data-label); content: attr(data-label) / ""; }
 }
 @media (max-width: 520px) {
-    .panel-cabecera { padding-inline: 12px; gap: 8px; }
-    .panel-menu-movil summary { min-height: 44px; padding-inline: 9px; }
-    .panel-cabecera .brand { gap: 5px; font-size: 1rem; }
-    .panel-cabecera .brand-logo { width: 30px; height: 30px; }
-    .panel-cabecera .panel-tema { padding-inline: 10px; }
+    .panel-cabecera { padding-inline: 10px; gap: 6px; }
+    .panel-menu-movil summary { min-height: 44px; padding-inline: 8px; gap: 5px; }
+    .panel-cabecera .brand { gap: 5px; font-size: .94rem; }
+    .panel-cabecera .brand-logo { width: 28px; height: 28px; }
+    .panel-cabecera .panel-tema { min-width: 96px; padding-inline: 8px; gap: 5px; font-size: .82rem; }
     .panel-tema .panel-tema-prefijo { display: none; }
     .panel-tema [data-theme-label] { text-transform: capitalize; }
     .panel-contenido { padding-inline: 14px; }

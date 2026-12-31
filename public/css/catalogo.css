@@ -155,6 +155,9 @@ main > .catalogo-contenido { padding-top: 32px; }
     border-radius: 10px;
     background: var(--page);
 }
+.catalogo-contenido > :is(p, h2, ul, form) { margin-block: 14px; }
+.catalogo-contenido > p:first-child a { display: inline-flex; align-items: center; min-height: 24px; }
+.catalogo-contenido :where(ul:not([class])) { display: grid; gap: 8px; }
 @media (max-width: 760px) {
     .catalogo-resultados .catalogo-filtros,
     .curso-introduccion { grid-template-columns: 1fr; }

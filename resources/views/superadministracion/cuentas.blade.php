@@ -66,9 +66,9 @@
                                 <strong>{{ $usuario->name }}</strong>
                                 @if ($usuario->tiene_rol_global)<small class="text-muted">Superadministrador</small>@endif
                             </td>
-                            <td role="cell"><span class="panel-columna">Correo</span>{{ $usuario->email }}</td>
-                            <td role="cell"><span class="panel-columna">Instituciones</span>{{ $usuario->instituciones_count }}</td>
-                            <td role="cell"><span class="panel-columna">Estado global</span><span class="gestion-estado" data-estado="{{ $usuario->estado_cuenta }}">@include('gestion.usuarios.estado-global')</span> <x-estado-invitacion :usuario="$usuario" /></td>
+                            <td role="cell"><span class="panel-columna" aria-hidden="true">Correo</span>{{ $usuario->email }}</td>
+                            <td role="cell"><span class="panel-columna" aria-hidden="true">Instituciones</span>{{ $usuario->instituciones_count }}</td>
+                            <td role="cell"><span class="panel-columna" aria-hidden="true">Estado global</span><span class="gestion-estado" data-estado="{{ $usuario->estado_cuenta }}">@include('gestion.usuarios.estado-global')</span> <x-estado-invitacion :usuario="$usuario" /></td>
                             <td role="cell">
                                 @if ($designarEn && ! $usuario->trashed() && ! $usuario->is(auth()->user()))
                                     <a class="btn btn-outline" href="{{ route('superadministracion.roles.institucional.confirmar', [$designarEn, $usuario, 'administrador', 'asignar']) }}" aria-label="Designar a {{ $usuario->name }}">Designar</a>

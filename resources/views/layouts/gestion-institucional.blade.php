@@ -32,7 +32,7 @@
                     <a class="btn btn-outline" href="{{ route('cuenta') }}">Mi cuenta</a>
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
-                        <button class="btn btn-outline" type="submit">Cerrar sesión</button>
+                        <button class="btn btn-outline logout-button" type="submit">Cerrar sesión</button>
                     </form>
                 </div>
             </div>
@@ -53,7 +53,7 @@
             <a class="btn btn-outline panel-cuenta" href="{{ route('cuenta') }}">Mi cuenta</a>
             <form method="POST" action="{{ route('logout') }}" class="panel-salida">
                 @csrf
-                <button class="btn btn-outline" type="submit">Cerrar sesión</button>
+                <button class="btn btn-outline logout-button" type="submit">Cerrar sesión</button>
             </form>
             <button class="btn btn-outline panel-tema" type="button" data-theme-toggle data-theme-current hidden>
                 <x-icon name="theme" :size="19" /><span><span class="panel-tema-prefijo">Modo </span><span data-theme-label>claro</span></span>

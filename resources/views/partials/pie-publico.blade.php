@@ -19,7 +19,7 @@
                     <li><a href="{{ route('privacidad') }}" class="{{ request()->routeIs('privacidad') ? 'is-active' : '' }}" @if(request()->routeIs('privacidad')) aria-current="page" @endif>Aviso de privacidad</a></li>
                 @endif
             </ul>
-            <p>Consulta las condiciones de inscripción de cada grupo. Por ahora, solo se admiten inscripciones gratuitas habilitadas.</p>
+            <p>Consulta las condiciones de inscripción gratuita o con pago simulado de cada grupo en el catálogo.</p>
         </div>
     </div>
     <div class="container footer-bottom">© {{ date('Y') }} Aula Verde · Proyecto académico.</div>

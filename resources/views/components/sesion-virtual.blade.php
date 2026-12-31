@@ -1,4 +1,4 @@
-@props(['sesion', 'mostrarGrupo' => false, 'mostrarEnlace' => true])
+@props(['sesion', 'mostrarGrupo' => false, 'mostrarEnlace' => true, 'nivelEncabezado' => 3])
 
 @php
     $zona = \App\Models\Sesion::ZONA_HORARIA;
@@ -7,7 +7,11 @@
     $enlace = $mostrarEnlace ? $sesion->enlaceDeReunion() : null;
 @endphp
 <div class="sesion-virtual">
-    <h3>{{ $sesion->titulo }}</h3>
+    @if ($nivelEncabezado === 2)
+        <h2>{{ $sesion->titulo }}</h2>
+    @else
+        <h3>{{ $sesion->titulo }}</h3>
+    @endif
     @if ($mostrarGrupo)
         <p>{{ $sesion->grupo?->edicion?->curso?->titulo }} · {{ $sesion->grupo?->codigo }}</p>
     @endif
