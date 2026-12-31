@@ -22,13 +22,13 @@ La verificación y la recuperación de contraseña entregan por correo de texto 
 
 ### Versión y configuración de cada entorno
 
-| | Código de `main` (`3120304`) | Hostinger, comprobado el 29 de diciembre de 2026 |
+| | Código validado (`41ede30`) | Hostinger, comprobado el 29 de diciembre de 2026 |
 | --- | --- | --- |
-| Versión | Integrada el 28 de diciembre de 2026 | `d73659d` |
+| Versión | Integrada en `main` el 31 de diciembre de 2026 | `d73659d` |
 | Migraciones | 51 | 46 |
 | Cómo se verificó | Pruebas automatizadas y ensayos locales aislados | Consulta de solo lectura en el servidor |
 
-Hostinger todavía no incluye las acreditaciones internas, el versionado de actividades, la desactivación de la oferta ni el esquema normalizado. Sus datos no presentan discrepancias que impidan las migraciones pendientes.
+Hostinger todavía no incluye las acreditaciones internas, el versionado de actividades, la desactivación de la oferta, los recordatorios de vencimiento, el diseño visual actual ni el esquema normalizado. Sus datos no presentan discrepancias que impidan las migraciones pendientes.
 
 | Función | Opción | Docker local | Hostinger |
 | --- | --- | --- | --- |
@@ -141,9 +141,11 @@ docker run --rm --network none -e "APP_KEY=$aulaTestKey" -e APP_ENV=testing -e D
     php vendor/bin/phpunit --display-warnings --do-not-cache-result
 ```
 
-La suite registró `OK (648 tests, 6501 assertions)` el 28 de diciembre de 2026 sobre el código integrado en `3120304`, con PHP 8.4.29 y SQLite en memoria. La versión desplegada, `d73659d`, había registrado `OK (619 tests, 5873 assertions)`.
+La suite registró `OK (720 tests, 7577 assertions)` el 31 de diciembre de 2026 sobre el código integrado en `41ede30`, con PHP 8.4.29 y SQLite en memoria. La versión desplegada, `d73659d`, había registrado `OK (619 tests, 5873 assertions)`.
 
-El 29 de diciembre se instaló `3120304` desde un clon nuevo con Docker y MariaDB 11.8.9. Se aplicaron las 51 migraciones y los dos seeders, los datos se conservaron al recrear todos los contenedores y un respaldo se restauró sin diferencias en otra instancia. Son comprobaciones locales, no de producción. [Resultados](docs/DOCKER.md#validación-de-la-versión-3120304)
+Ese mismo día se instaló `41ede30` desde un clon nuevo con Docker y MariaDB 11.8.9. Se aplicaron las 51 migraciones y los dos seeders, los datos se conservaron al recrear todos los contenedores, un respaldo se restauró sin diferencias en otra instancia y once escenarios de solicitudes simultáneas respetaron los cupos y no duplicaron registros. Son comprobaciones locales, no de producción. [Resultados](docs/DOCKER.md#validación-de-la-versión-41ede30)
+
+`composer audit` y `npm audit` no mostraron avisos de seguridad en las dependencias de `41ede30` el 31 de diciembre de 2026. [Auditorías y correcciones](docs/DEPENDENCIAS_SEGURIDAD.md)
 
 La compatibilidad con MariaDB, la concurrencia y la entrega real de correo se comprueban con sus procedimientos específicos. [Pruebas y aislamiento](tests/README.md) · [Compatibilidad MariaDB](docs/DOCKER.md#prueba-de-compatibilidad-de-mariadb)
 
