@@ -29,6 +29,7 @@ Aula Verde es una aplicación web para gestionar **exclusivamente cursos virtual
 | DP-13 | Actualizaciones | Las nuevas versiones de cursos conservan historial y acreditaciones anteriores. Cambios sustantivos pueden requerir una actividad de actualización explícita, sin borrar automáticamente aprobaciones. |
 | DP-14 | IA | Ideas de asistencia a preguntas/prácticas solo para etapa posterior, con supervisión docente y privacidad. La IA no decide por sí sola acreditaciones. |
 | DP-15 | Seguridad | Las autorizaciones se verifican en servidor y por institución/recurso. El autorregistro **nunca** permite elegir roles de gestión o institución ajena sin validación. |
+| DP-16 | Escala | Aprobada el 30/12/2026 (Issue #28): escala única de 0 a 100 puntos como restricción funcional de la versión definitiva. Admitir otras escalas exige definir antes la unidad de comparación, el tratamiento de versiones y el redondeo. |
 
 ## Límites y aclaraciones
 

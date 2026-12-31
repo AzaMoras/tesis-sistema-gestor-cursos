@@ -43,6 +43,8 @@ La última combinación impide tanto acreditar como reintentar. Los casos usan a
 
 RN-EVA-04 ilustra un mínimo sobre 100. Queda pendiente acordar la unidad común, la comparación de versiones y el redondeo. Las pruebas de caracterización registran la discrepancia actual. Cuando se autorice la corrección habrá que actualizar sus expectativas de acreditación y reintento.
 
+**Decisión posterior, 30 de diciembre de 2026.** Se aprobó la escala única de 0 a 100 como restricción funcional (RN-EVA-11) y no se cambiaron los cálculos. `ActividadesAcademicas::publicar` rechaza cualquier versión con otro máximo; lo comprueba `EscalaCalificacionesTest`. Las pruebas de caracterización se conservan: describen actividades antiguas publicadas sin versión, que la protección no modifica.
+
 ### Prórroga y plazos
 
 `VigenciaAccesoService` suma los días al mayor entre el vencimiento y el momento de aceptación. `ActividadesAcademicas::plazoActividad` suma `plazo_dias` al inicio original. Con acceso de 30 días y solicitud el día 31, el acceso se extiende 14 días desde la solicitud. Un final sin plazo admite el intento restante. El final con plazo de 30 días responde 422 con «El plazo de esta actividad terminó.» y conserva cero entregas.
