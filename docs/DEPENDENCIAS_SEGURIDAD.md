@@ -97,3 +97,16 @@ De 21 direcciones comparadas, la regla de Laravel solo cambia en una: ahora acep
 - Las auditorías deben repetirse antes del despliegue definitivo.
 
 Para revertir, restaura `composer.lock` y ejecuta `composer install`. No hay cambios de base de datos.
+
+# Auditoría de la versión definitiva, 31 de diciembre de 2026
+
+Se auditaron los archivos `composer.lock` y `package-lock.json` de `41ede30`, la versión validada en la Issue #47. No hubo avisos y no se cambió ninguna dependencia.
+
+| Comprobación | Resultado |
+|---|---|
+| `composer audit --locked` | Sin avisos |
+| `composer audit --locked --no-dev` | Sin avisos |
+| `npm audit` | Sin avisos |
+| `npm audit --omit=dev` | Sin avisos |
+
+Se usaron Composer 2.10.3 y npm 11.19.0. El resultado corresponde a la fecha de la consulta: hay que repetirla el día del despliegue. Hostinger conserva las dependencias de `d73659d`, con los avisos descritos en las revisiones anteriores, hasta que se actualice.

@@ -459,22 +459,32 @@ docker compose exec -T app php scripts/check-mariadb.php
   Los bloqueos `FOR UPDATE` y las solicitudes simultáneas requieren
   validación adicional con MariaDB aislada.
 
-### Validación de la versión 3120304
+### Validación de la versión 41ede30
 
-Ensayo local del 29 de diciembre de 2026 (Issue #47), con proyectos Compose,
+Ensayo local del 31 de diciembre de 2026 (Issue #47), con proyectos Compose,
 puertos y volúmenes exclusivos. **No es una comprobación de producción.**
 
 | Comprobación | Resultado |
 | --- | --- |
-| Instalación desde un clon nuevo | Imágenes construidas y cuatro servicios saludables. Las capas de Docker ya descargadas se reutilizaron |
+| Instalación desde un clon nuevo | Imágenes construidas y cuatro servicios saludables. Se reutilizaron capas de Docker ya guardadas |
 | Migraciones en una base vacía | 51 aplicadas y ninguna pendiente. `check-mariadb.php` terminó con código 0 |
-| Sitio y recursos | `/`, `/cursos`, `/login`, `/register`, `/olvide-mi-contrasena`, `/up` y los recursos de Vite respondieron 200. Se registró una cuenta y se inició sesión |
+| Sitio y recursos | `/`, `/cursos`, `/login`, `/register`, `/olvide-mi-contrasena`, `/up`, los recursos de Vite, las hojas de estilo y la fuente Manrope respondieron 200. Se registró una cuenta y se inició sesión |
 | `DatabaseSeeder` | Completado por `mariadb-migration-test.sh`, con unicidad y claves foráneas verificadas |
 | `DemostracionSeeder` | Creó su escenario. Una segunda carga no modificó los registros |
 | Persistencia | `down` sin `-v` y `up` recrearon los cinco contenedores. Las dos bases y el archivo privado de prueba quedaron idénticos |
-| Respaldo y restauración | Un volcado de 51 tablas se importó en otra instancia con las imágenes de producción. Coincidieron 51 tablas, 415 columnas, 73 claves foráneas, 23 disparadores y la suma de cada tabla comparada |
-| Guía de Hostinger | Sus órdenes de respaldo, actualización de 46 a 51 migraciones y vuelta a `d73659d` se ejecutaron en una réplica local de la versión desplegada. Los cinco servicios quedaron activos en cada etapa y la base recuperada fue idéntica a la anterior |
+| Cupos con solicitudes simultáneas | Siete escenarios correctos en MariaDB con `probar-concurrencia-cancelacion.php`: sin sobrecupo, sin inscripciones duplicadas y sin errores |
+| Recordatorios, inicios y entregas simultáneos | Cuatro escenarios correctos en MariaDB: un aviso por inscripción y un intento y una entrega ante un doble envío |
+| Respaldo y restauración | Un volcado de 51 tablas se importó en otra instancia con la imagen de producción de la aplicación. Coincidieron 51 tablas, 415 columnas, 73 claves foráneas, 23 disparadores y la suma de cada tabla comparada |
+| Suite completa | `OK (720 tests, 7577 assertions)` en la imagen `runtime`, con SQLite en memoria |
+| Límites por origen | `probar-origen-nginx.sh`: 378 parejas de direcciones sin errores |
+| Credenciales | Ningún valor privado del ensayo apareció en los registros guardados |
 
 La comparación excluye `sessions`, `cache` y `cache_locks`. Los datos eran
 ficticios y no incluían entregas, evaluaciones ni constancias. Antes de `migrate`,
 `/up` responde 200 y la portada responde 500, porque las sesiones usan la base.
+
+El 29 de diciembre, con `3120304`, se ejecutaron además las órdenes de la
+[guía de Hostinger](RELEASE_HOSTINGER.md) en una réplica local de la versión
+desplegada: respaldo, actualización de 46 a 51 migraciones y vuelta a `d73659d`.
+La base recuperada fue idéntica a la anterior. Las migraciones no han cambiado
+desde entonces. La actualización de producción corresponde a la Issue #48.
