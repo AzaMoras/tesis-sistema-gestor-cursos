@@ -2,6 +2,7 @@
 
 use App\Services\Soporte\MantenimientoRecuperacion;
 use App\Services\ListaEsperaService;
+use App\Services\RecordatoriosVigenciaService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -32,5 +33,11 @@ Artisan::command('lista-espera:procesar', function (ListaEsperaService $servicio
 })->purpose('Vencer ofertas y reasignar cupos según la posición en lista de espera');
 
 Schedule::useCache('database');
+Artisan::command('vigencia:recordar', function (RecordatoriosVigenciaService $servicio): void {
+    $this->info('Avisos internos de vencimiento creados: '.$servicio->procesar());
+})->purpose('Recordar al titular el vencimiento de su acceso académico');
+
+Schedule::command('vigencia:recordar')->everyFifteenMinutes()->withoutOverlapping();
+
 Schedule::command('lista-espera:procesar')->everyMinute()->withoutOverlapping()
     ->when(fn () => config('operacion.lista_espera') || config('operacion.pagos_simulados'));
