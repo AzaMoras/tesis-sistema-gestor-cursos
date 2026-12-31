@@ -1,6 +1,7 @@
 @props(['curso'])
 @php($resumen = app(\App\Services\CatalogoCursosService::class)->resumen($curso))
 <article class="curso-publico curso-tarjeta">
+    <x-portada-curso :categoria="$curso->categoria_id" :acompanada="$resumen['modalidades']->contains(\App\Services\CatalogoCursosService::MODALIDADES['acompanada'])" />
     <div class="curso-etiquetas"><span class="tag">{{ $curso->categoria->nombre }}</span></div>
     <h3>{{ $curso->titulo }}</h3>
     <p class="curso-institucion">{{ $curso->institucion->nombre }}</p>

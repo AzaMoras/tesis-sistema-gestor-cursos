@@ -4,13 +4,13 @@
             <x-icon name="grid" />{{ $menuPanel['usuarios'] ? 'Panel principal' : 'Panel académico' }}
         </a>
     @if (auth()->user()->permisosEnInstitucion($institucion->id)->where('permisos.clave', 'reportes.consultar')->exists())
-        <a href="{{ route('gestion.reportes', $institucion) }}">Reportes</a>
+        <a href="{{ route('gestion.reportes', $institucion) }}" @if (request()->routeIs('gestion.reportes')) aria-current="page" @endif><x-icon name="chart" />Reportes</a>
     @endif
     @if (config('operacion.pagos_simulados') && auth()->user()->permisosEnInstitucion($institucion->id)->where('permisos.clave', 'pagos.verificar')->exists())
-        <a href="{{ route('gestion.pagos-simulados', $institucion) }}">Pagos simulados</a>
+        <a href="{{ route('gestion.pagos-simulados', $institucion) }}" @if (request()->routeIs('gestion.pagos-simulados')) aria-current="page" @endif><x-icon name="credit-card" />Pagos simulados</a>
     @endif
     @if (config('operacion.requisitos_documentales') && auth()->user()->permisosEnInstitucion($institucion->id)->where('permisos.clave', 'requisitos.revisar')->exists())
-        <a href="{{ route('gestion.requisitos.evidencias', $institucion) }}">Evidencias de requisitos</a>
+        <a href="{{ route('gestion.requisitos.evidencias', $institucion) }}" @if (request()->routeIs('gestion.requisitos.evidencias')) aria-current="page" @endif><x-icon name="file-check" />Evidencias de requisitos</a>
     @endif
     @if ($menuPanel['usuarios'])
             <p>Administración</p>

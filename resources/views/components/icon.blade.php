@@ -25,6 +25,8 @@
         @case('edit') <path d="m16 3 5 5-12 12-6 1 1-6L16 3ZM14 5l5 5"/> @break
         @case('plus') <path d="M12 5v14M5 12h14"/> @break
         @case('file') <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/> @break
+        @case('file-check') <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 15l3 3 5-6"/> @break
+        @case('chart') <path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/> @break
         @case('credit-card') <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/> @break
         @default <circle cx="12" cy="12" r="9"/> @break
     @endswitch

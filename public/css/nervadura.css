@@ -1,0 +1,266 @@
+/* Nervadura: identidad visual de Aula Verde. Se carga después de las demás hojas y ajusta sus clases. */
+.sitio-publico{
+  --page:#FAFBF8;--surface:#FFFFFF;--surface-soft:#F0F4EB;--pale:#E6F0DC;--line:#CFD9CD;--muted:#4C5E55;
+  --marca:#1E352F;--marca-2:#335145;--sobre-marca:#F3F8F0;--sobre-marca-2:#BFD2C4;--lima:#BEEF9E;--oliva:#A6C36F;
+  --aviso:#7A5200;--aviso-fondo:#FBF3DF;--error:#9B2C2C;--info:#2B5A73;--shadow:none;--r1:6px;--r2:10px;
+  overflow-x:clip;
+}
+html[data-theme="dark"] .sitio-publico{--page:#121D19;--surface:#1A2924;--surface-soft:#1F302A;--pale:#2B4137;--line:#3A5147;--muted:#B4C6BA;--marca:#0D1613;--marca-2:#1E352F;--aviso:#E9C46A;--aviso-fondo:#2C2917;--error:#F2A9A0;--info:#9CCBE0;--shadow:none}
+.sitio-publico .container{max-width:1160px}
+.sitio-publico :is(h1,h2,h3){text-wrap:balance}.sitio-publico p{text-wrap:pretty}
+.sitio-publico .btn{border-radius:var(--r1)}
+.sitio-publico .eyebrow{font-size:13px;letter-spacing:0;text-transform:none;font-weight:700}
+.sitio-publico :is(.tag,.status-chip){border-radius:var(--r1);background:transparent;border:0;padding:0;font-size:13px;color:var(--palm-leaf-text)}
+.sitio-publico .brand-logo{inline-size:42px;border-radius:var(--r1)}
+/* Un enlace dentro del texto se distingue sin depender del color. */
+.sitio-publico main :is(p,li,nav:not([class]))>a:not([class]){text-decoration:underline;text-underline-offset:4px}
+.sitio-publico main :is(p,li)>a:not([class])+a:not([class]){margin-left:14px}
+.sitio-publico main>p.container:first-child{padding-top:24px;margin-bottom:0}
+/* Cabecera pública */
+.sitio-publico .public-header,html[data-theme="dark"] .sitio-publico .public-header{background:var(--marca);border:0;box-shadow:none;color:var(--sobre-marca)}
+.sitio-publico .public-nav{min-height:72px}
+.sitio-publico .desktop-links{gap:4px;color:var(--sobre-marca-2);align-self:stretch}
+.sitio-publico .desktop-links a{display:flex;align-items:center;border-radius:0;padding:0 14px;background-image:none;font-size:14px}
+.sitio-publico .desktop-links a:is(:hover,:focus-visible){color:#fff}
+.sitio-publico .desktop-links a.is-active{background:none;color:#fff;box-shadow:inset 0 -4px 0 var(--lima)}
+.public-header :is(a,button,summary):focus-visible,.hero-section :focus-visible,.catalogo-encabezado :focus-visible,.panel-lateral :focus-visible{outline-color:var(--lima)!important}
+.sitio-publico .public-header .header-actions .btn-outline{background-color:transparent;color:var(--sobre-marca);border-color:#5B786B;--sweep:#335145}
+.sitio-publico .public-header .header-actions .btn-outline:is(:hover,:focus-visible){color:#fff;border-color:var(--lima)}
+.sitio-publico .public-header .header-actions .public-access>a:nth-of-type(2){background-color:var(--lima);border-color:var(--lima);color:#1E352F;--sweep:#fff}
+.sitio-publico .public-header .header-actions .public-access>a:nth-of-type(2):is(:hover,:focus-visible){color:#1E352F}
+.menu-acceso{display:none}
+/* Apertura */
+.sitio-publico .inicio-publico .hero-section{background:var(--marca);color:var(--sobre-marca);padding:0;border:0}
+.sitio-publico .inicio-publico .hero-grid{width:100%;max-width:none;margin:0;padding-left:max(22px,calc((100% - 1160px)/2));grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:56px;align-items:stretch;min-height:560px}
+.sitio-publico .inicio-publico .hero-grid>div:first-child{align-self:center;padding-block:72px}
+.sitio-publico .inicio-publico .hero-section h1{color:#fff;font-size:clamp(44px,6.2vw,88px);line-height:1;letter-spacing:-.055em;text-wrap:balance}
+.sitio-publico .hero-section .eyebrow{color:var(--lima)}.hero-section .eyebrow-line{background:var(--lima)}
+.sitio-publico .hero-lead{color:var(--sobre-marca-2);line-height:1.7}
+.sitio-publico .hero-section .btn-primary{background-color:var(--lima);color:#1E352F;background-image:linear-gradient(#fff,#fff)}
+.sitio-publico .hero-section .btn-primary:is(:hover,:focus-visible){color:#1E352F}
+.sitio-publico .hero-section .btn-outline{background-color:transparent;color:#fff;border-color:#5B786B;--sweep:#335145}
+.sitio-publico .hero-section .btn-outline:is(:hover,:focus-visible){color:#fff;border-color:var(--lima)}
+.sitio-publico .inicio-publico .inicio-imagen{padding:0;margin:0;border:0;border-radius:42% 0 0 0/100% 0 0 0;box-shadow:none;background:none;overflow:hidden;height:auto;max-width:none;position:relative}
+.sitio-publico .inicio-publico .inicio-imagen img{width:100%;height:100%;object-fit:cover;border-radius:0;display:block;position:absolute;inset:0;max-width:none}
+/* Cursos */
+.sitio-publico .section-space{padding-block:clamp(56px,6vw,84px)}
+.sitio-publico .section-heading{margin-bottom:28px}
+.sitio-publico .curso-tarjeta{border:0;border-radius:0;background:none;box-shadow:none;padding:0;position:relative}
+.curso-portada{display:block;width:100%;height:136px;border-radius:var(--r2) var(--r2) 0 0;background:#335145;margin-bottom:18px;transition:height .3s ease,margin .3s ease}
+.portada-campo{fill:#1E352F}.portada-nervio{fill:none;stroke:#A6C36F;stroke-width:1.6}.portada-eje{fill:none;stroke:#BEEF9E;stroke-width:5}
+.curso-portada-1{background:#A6C36F}.curso-portada-1 .portada-campo{fill:#BEEF9E}.curso-portada-1 :is(.portada-nervio,.portada-eje){stroke:#1E352F}
+.curso-portada-2{background:#828C51}.curso-portada-2 .portada-campo{fill:#A6C36F}.curso-portada-2 .portada-nervio{stroke:#1E352F}.curso-portada-2 .portada-eje{stroke:#1E352F}
+.sitio-publico .curso-tarjeta h3{font-size:21px;line-height:1.25;letter-spacing:-.025em;margin:6px 0 6px}
+.curso-tarjeta .curso-institucion{color:var(--muted);font-weight:500}
+.curso-tarjeta .curso-resumen{margin-top:10px;margin-bottom:14px}
+.sitio-publico .curso-tarjeta .curso-modalidad{background:none;padding:12px 0 0;margin:auto 0 0;border-radius:0;border-top:1px solid var(--line);align-items:center}
+.curso-tarjeta .curso-modalidad>div{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.curso-tarjeta .curso-lista-etiquetas{margin:0}
+.sitio-publico :is(.curso-modalidad-etiqueta,.curso-precio){border:0;padding:0;background:none;color:var(--evergreen);border-radius:0}
+.curso-tarjeta .curso-oferta{border:0;margin:0;padding:6px 0 14px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.sitio-publico .curso-tarjeta .curso-precio{font-size:16px;white-space:nowrap}
+.sitio-publico .curso-tarjeta-detalle{border:0;border-top:2px solid var(--evergreen);border-radius:0;background-color:transparent;padding-inline:0}
+.sitio-publico .curso-tarjeta-detalle:is(:hover,:focus-visible){padding-inline:12px}
+.sitio-publico .curso-tarjeta-detalle{transition:padding .22s ease,background-size .28s ease}
+.curso-tarjeta-detalle::after{content:"";position:absolute;inset:0}
+.catalogo-tarjetas{gap:44px 28px}
+/* Modalidades, proceso y ventajas sin tarjetas */
+.sitio-publico .feature-card{background:none;border:0;border-radius:0;box-shadow:none;padding:0}
+.sitio-publico .inicio-publico .feature-card{border-top:0}
+.sitio-publico .icon-bubble{background:none;width:auto;height:auto;display:block;color:var(--palm-leaf)}.sitio-publico .icon-bubble svg{width:30px;height:30px}
+.sitio-publico .inicio-modalidades{gap:0}.inicio-modalidades .feature-card+.feature-card{border-left:1px solid var(--line);padding-left:48px}.inicio-modalidades .feature-card:first-child{padding-right:48px}
+.sitio-publico .inicio-modalidades .feature-card h3{font-size:clamp(21px,2.2vw,28px);letter-spacing:-.03em;margin:14px 0 10px}
+.sitio-publico .feature-card p{font-size:16px;line-height:1.7;color:var(--muted)}
+#modalidades{border-top:1px solid var(--line)}
+.sitio-publico .process-section{background:var(--surface-soft);border:0}
+.sitio-publico .process-list{gap:0;position:relative}
+.sitio-publico .process-list::before{content:"";position:absolute;left:0;right:0;top:18px;height:3px;background:var(--oliva)}
+.sitio-publico .process-list li{position:relative;padding:0 28px 0 0}
+.sitio-publico .process-list li::before{content:counter(paso);position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--marca);color:var(--lima);font-size:16px;font-weight:800;border:0;box-shadow:0 0 0 8px var(--surface-soft)}
+html[data-theme="dark"] .sitio-publico .process-list li::before{background:var(--lima);color:#1E352F}
+.sitio-publico #beneficios{padding-block:clamp(56px,6vw,84px)}
+.sitio-publico #beneficios .feature-card{border-top:2px solid var(--evergreen);padding-top:18px}
+.sitio-publico .inicio-contacto{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:56px 0 72px;margin-bottom:0;margin-top:0}
+.sitio-publico .inicio-contacto .btn{margin-top:14px}
+/* Pie */
+.sitio-publico .public-footer{background:var(--marca);color:var(--sobre-marca);border:0}
+.sitio-publico .footer-grid p,.sitio-publico .footer-bottom{color:var(--sobre-marca-2)}.sitio-publico .footer-bottom{border-color:#3C584C}
+.sitio-publico .footer-links a.is-active{color:var(--lima)}
+/* Catálogo */
+.sitio-publico .catalogo-encabezado{position:relative;isolation:isolate;color:var(--sobre-marca);padding-block:52px 44px}
+.catalogo-encabezado::before,.curso-detalle>.curso-cabecera::before,.aula-cabecera::before{content:"";position:absolute;z-index:-1;inset:0 calc(50% - 50vw);background:var(--marca)}
+.sitio-publico .catalogo-encabezado .eyebrow{color:var(--lima)}.sitio-publico .catalogo-encabezado h1{color:#fff;font-size:clamp(34px,5vw,64px);line-height:1.04;margin-bottom:12px}
+.sitio-publico .catalogo-encabezado>p:last-child{color:var(--sobre-marca-2)}
+.sitio-publico .catalogo-resultados .catalogo-filtros{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:26px 0 26px;margin-bottom:36px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
+.sitio-publico .catalogo-filtros .catalogo-filtros-acciones{grid-column:auto;flex-wrap:nowrap}
+.sitio-publico .catalogo-filtros :is(input,select){background:var(--surface);border-radius:var(--r1)}
+.sitio-publico .catalogo-resultados-cabecera>p{border:0;background:none;padding:0;font-weight:700}
+/* Ficha: decisión a la derecha */
+.sitio-publico .curso-detalle{max-width:1160px;padding-top:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);column-gap:56px;align-content:start}
+.curso-detalle>*{grid-column:1}
+.sitio-publico .curso-detalle>.btn:first-child{grid-column:1/-1;justify-self:start;z-index:1;background-color:transparent;border:0;padding-inline:0;color:var(--lima);margin-block:18px -8px;--sweep:transparent;min-height:44px}
+.sitio-publico .curso-detalle::before{content:"";position:absolute;left:0;right:0;height:80px;background:var(--marca);z-index:0}
+.sitio-publico .curso-detalle>.curso-cabecera{grid-column:1/-1;position:relative;isolation:isolate;background:none;border:0;border-radius:0;color:var(--sobre-marca);padding:14px 0 44px;margin:0}
+.sitio-publico .curso-cabecera h1{color:#fff;font-size:clamp(34px,5vw,64px);line-height:1.04;max-width:18ch}
+.sitio-publico .curso-cabecera :is(.eyebrow,.tag){color:var(--lima)}.curso-cabecera .curso-institucion{color:var(--sobre-marca-2)}
+.sitio-publico .curso-detalle>.curso-ediciones{grid-column:2;grid-row:3/span 6;border:0;padding-block:32px;align-self:start}
+.sitio-publico .curso-introduccion{display:block;margin:0}
+.sitio-publico .curso-introduccion .curso-seccion{border:0;background:none;padding:32px 0 0;border-radius:0}
+.sitio-publico .curso-introduccion .texto-con-saltos{font-size:18px;line-height:1.7}
+.curso-detalle>.curso-seccion{border-bottom:0;border-top:1px solid var(--line);margin-top:32px}
+.curso-detalle>.curso-ediciones{margin-top:0}
+.sitio-publico .edicion-publica{border:2px solid var(--marca-2);border-radius:var(--r2);padding:24px;margin-top:18px;background:var(--surface)}
+html[data-theme="dark"] .sitio-publico .edicion-publica{border-color:var(--oliva)}
+.sitio-publico .curso-detalle .edicion-datos{grid-template-columns:1fr;gap:0;margin-block:14px}
+.sitio-publico .curso-detalle .edicion-datos>div{display:flex;justify-content:space-between;gap:20px;background:none;border-radius:0;padding:10px 0;border-top:1px solid var(--line)}
+.sitio-publico .curso-detalle .edicion-datos dt{font-size:14px;flex:0 0 42%}.sitio-publico .curso-detalle .edicion-datos dd{text-align:right;margin:0;font-size:14px}
+.curso-ediciones>.text-muted{font-size:14px}
+.sitio-publico .curso-detalle .inscripcion-gratuita{background:var(--surface-soft);border:0;border-radius:var(--r1);padding:18px}
+.sitio-publico .inscripcion-gratuita .btn{width:100%}
+.sitio-publico .catalogo-aviso{border:0;border-left:4px solid var(--oliva);border-radius:0;background:none;padding:4px 0 4px 20px}
+/* Aula */
+.pagina-aula .aula{padding-top:0}
+.pagina-aula .aula-migas{position:relative;z-index:1;color:var(--sobre-marca-2);padding-top:22px;margin-bottom:0}.aula-migas a{color:var(--lima);text-decoration:underline;text-underline-offset:4px}
+.pagina-aula .aula::before{content:"";position:absolute;left:0;right:0;height:90px;background:var(--marca)}
+.sitio-publico .aula-cabecera{position:relative;isolation:isolate;background:none;border:0;border-radius:0;padding:18px 0 40px;color:var(--sobre-marca-2)}
+.sitio-publico .aula-cabecera h1{color:#fff;font-size:clamp(2rem,4.4vw,3.4rem);line-height:1.06;margin:8px 0}.aula-cabecera .eyebrow{color:var(--lima)!important}.aula-emblema{display:none}
+.sitio-publico .aula-aviso{background:var(--aviso-fondo);border:0;border-left:4px solid var(--aviso);color:var(--aviso);font-weight:600}
+.sitio-publico .aula-estructura{gap:56px;grid-template-columns:260px minmax(0,1fr);margin-top:36px}
+.sitio-publico .aula-indice{border:0;background:none;padding:0;position:sticky;top:24px}
+.sitio-publico .aula-indice ol{gap:0;position:relative;margin-block:16px 24px}
+.aula-indice ol::before{content:"";position:absolute;left:7px;top:22px;bottom:22px;width:3px;background:var(--oliva)}
+.sitio-publico .aula-indice li a{text-decoration:none!important;background:none;border-radius:0;padding:11px 0 11px 32px;position:relative;font-weight:600}
+.aula-indice li a::before{content:"";position:absolute;left:0;top:50%;width:17px;height:17px;margin-top:-9px;border-radius:50%;background:var(--page);border:3px solid var(--palm-leaf);transition:background .2s}
+.aula-indice li a:is(:hover,:focus-visible)::before{background:var(--lima)}.sitio-publico .aula-indice li a:hover{text-decoration:underline!important;text-underline-offset:4px;background:none}
+.sitio-publico .aula-contenidos{gap:0}.sitio-publico .aula-introduccion{padding-bottom:28px}
+.sitio-publico .aula-contenidos .aula-modulo{background:none;border:0;border-top:2px solid var(--evergreen);border-radius:0;padding:24px 0 40px}
+.sitio-publico .aula-numero{background:none;color:var(--palm-leaf-text);font-size:44px;line-height:1;letter-spacing:-.05em;padding:0;min-width:52px;justify-items:start}
+.sitio-publico .aula-modulo h3{font-size:1.6rem;letter-spacing:-.03em;margin:2px 0 10px;line-height:1.25}
+.aula-contenidos .aula-modulo>:not(.aula-modulo-cabecera){margin-left:68px}
+.sitio-publico .aula-materiales{gap:0}.sitio-publico .aula-materiales li{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:12px 0}
+.sitio-publico .aula-recurso-icono{background:var(--pale);color:var(--pine-teal);border-radius:var(--r1)}
+/* Panel institucional */
+.panel-admin .panel-estructura:not(.panel-sin-navegacion){max-width:none;grid-template-columns:252px minmax(0,1fr)}
+.panel-admin .panel-lateral{background:var(--marca);border:0;padding:20px 0}
+.panel-admin .panel-cabecera{background:var(--surface)}
+.panel-lateral .panel-nav{gap:0}.panel-lateral .panel-nav a{color:var(--sobre-marca-2);border-radius:0;padding:10px 24px;font-size:.92rem;font-weight:600}
+.panel-lateral .panel-nav svg{color:var(--oliva)}.panel-lateral .panel-nav a:hover{background:#2A463C;color:#fff}
+.panel-lateral .panel-nav [aria-current="page"]{background:var(--lima)!important;color:#1E352F!important}.panel-lateral .panel-nav [aria-current="page"] svg{color:#1E352F}
+.panel-nav p{text-transform:none!important;letter-spacing:0!important;font-size:.85rem!important}.panel-lateral .panel-nav p{color:var(--oliva);margin:22px 24px 6px}
+.panel-admin .panel-institucion{border-radius:var(--r1);background:none}
+.panel-admin .panel-encabezado h1{font-size:clamp(30px,3.6vw,46px);letter-spacing:-.045em;line-height:1.05}
+.panel-admin .panel-indicadores{gap:0;border-block:2px solid var(--evergreen)}
+.panel-admin .panel-indicador{background:none;border:0;border-radius:0;padding:20px 24px 20px 0}.panel-admin .panel-indicador+.panel-indicador{border-left:1px solid var(--line);padding-left:24px}
+.panel-admin .panel-indicador dd{font-size:clamp(2.4rem,4vw,3.4rem);letter-spacing:-.05em}.panel-admin .panel-indicador .panel-marca{display:none}
+.panel-admin .panel-bloque{margin-top:40px}
+.panel-admin .panel-accesos{gap:0 32px}
+.panel-admin .panel-acceso{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0;transition:padding .2s ease,background .2s ease}
+.panel-admin .panel-acceso:is(:hover,:focus-visible){background:var(--pale);padding-inline:12px}
+.panel-admin .panel-acceso .panel-marca{background:none;width:26px;height:26px;color:var(--palm-leaf)}
+.panel-admin .panel-tabla{background:none;border:0;border-radius:0}.panel-admin .panel-tabla th{background:none;border-bottom:2px solid var(--evergreen);font-size:.85rem;padding-left:0}.panel-admin .panel-tabla td{padding-left:0}
+.panel-admin .gestion-estado{border:0;padding:0;background:none;font-weight:700;border-radius:0}
+@media(max-width:1100px){.panel-admin .panel-estructura:not(.panel-sin-navegacion){grid-template-columns:minmax(0,1fr)}.sitio-publico .catalogo-resultados .catalogo-filtros{grid-template-columns:repeat(3,minmax(0,1fr))}.sitio-publico .catalogo-filtros .catalogo-filtros-acciones{grid-column:1/-1}.sitio-publico .mobile-links{color:var(--evergreen)}.sitio-publico .public-mobile-menu>summary{border-color:#5B786B}.sitio-publico .public-mobile-menu[open]>summary{background:#335145}}
+@media(max-width:900px){.sitio-publico .curso-detalle{grid-template-columns:minmax(0,1fr)}.sitio-publico .curso-detalle>.curso-ediciones{grid-column:1;grid-row:auto}.sitio-publico .aula-estructura{grid-template-columns:minmax(0,1fr);gap:28px}.sitio-publico .aula-indice{position:static}.sitio-publico .aula-indice ol{grid-template-columns:1fr}}
+@media(max-width:760px){
+  .sitio-publico .public-nav{grid-template-columns:minmax(0,1fr) auto auto;min-height:64px;padding-block:8px;gap:8px}
+  .header-actions{grid-row:1;grid-column:2;flex-direction:row}.header-actions .public-access{display:none}.sitio-publico .public-mobile-menu{grid-column:3}
+  .sitio-publico .theme-toggle{min-width:44px;width:44px;padding:0}.theme-toggle span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .menu-acceso{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px;margin-top:6px}.sitio-publico .menu-acceso .btn{width:100%;justify-content:center}
+  .sitio-publico .mobile-links{width:min(300px,calc(100vw - 30px))}html{scroll-padding-top:80px}
+  .sitio-publico .inicio-publico .hero-grid{grid-template-columns:1fr;gap:0;padding:0;min-height:0}
+  .sitio-publico .inicio-publico .hero-grid>div:first-child{padding:44px 20px 36px}
+  .sitio-publico .inicio-publico .inicio-imagen{height:250px;border-radius:60% 0 0 0/100% 0 0 0}
+  .sitio-publico .catalogo-resultados .catalogo-filtros{grid-template-columns:1fr}
+  .inicio-modalidades .feature-card+.feature-card{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:28px;margin-top:28px}.inicio-modalidades .feature-card:first-child{padding-right:0}
+  .sitio-publico .process-list{grid-template-columns:1fr}.sitio-publico .process-list::before{left:18px;right:auto;top:8px;bottom:60px;width:3px;height:auto}
+  .sitio-publico .process-list li{padding:0 0 30px 62px}.sitio-publico .process-list li::before{position:absolute;left:0;top:-4px}.sitio-publico .process-list li h3{margin-top:0;padding-top:3px}
+  .aula-contenidos .aula-modulo>:not(.aula-modulo-cabecera){margin-left:0}
+}
+@media(max-width:520px){.panel-admin .panel-indicadores{grid-template-columns:repeat(3,minmax(0,1fr))}.panel-admin .panel-indicador:last-child:nth-child(odd){grid-column:auto}.panel-admin .panel-indicador,.panel-admin .panel-indicador+.panel-indicador{padding:14px 8px}.panel-admin .panel-indicador:first-child{padding-left:0}}
+@media(prefers-reduced-motion:reduce){.sitio-publico *{transition:none!important}}
+.sitio-publico .icon-bubble svg{margin:0}
+.sitio-publico .inicio-publico .icon-bubble{width:30px;margin:0}
+@media(min-width:521px){.panel-admin .panel-indicador:nth-child(3n+1){border-left:0;padding-left:0}}
+
+/* ===== Teléfono y tableta ===== */
+/* Sin fijarse arriba, la cabecera conserva su nivel: el menú abierto queda sobre el contenido. */
+.sitio-publico:is(.pagina-aula,.pagina-gestion) .public-header{position:relative}
+.sitio-publico .mobile-links a{display:flex;align-items:center;min-height:44px}
+.sitio-publico .btn-sm,.sitio-publico .theme-toggle span{font-size:14px}
+.sitio-publico :is(.aula-tipo,.footer-bottom){font-size:13.5px}
+.sitio-publico .edicion-datos dt{font-size:13px}
+.sitio-publico :is(.footer-grid p,.footer-grid a:not(.brand)){font-size:14px}
+.panel-admin :is(.panel-columna,.gestion-estado,.panel-tabla small,.panel-acceso small,.panel-institucion small,.panel-identidad small){font-size:.85rem}
+.sitio-publico .brand{min-height:44px}
+.sitio-publico .panel-enlace-secundario{min-height:44px}
+@media(max-width:1100px),(pointer:coarse){
+  .sitio-publico .footer-links{gap:0}.sitio-publico .footer-links a,.aula-migas a,.aula-pie a{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+  .sitio-publico .aula-migas{padding-top:10px}
+  .sitio-publico .desktop-links a{display:inline-flex;align-items:center;min-height:44px}
+  .aula-pie{align-items:center}
+  /* El relleno en línea amplía la zona de toque sin mover el texto. */
+  .sitio-publico main :is(p,li,nav:not([class]))>a:not([class]){padding-block:11px}
+}
+/* En pantallas táctiles el efecto de paso no debe quedarse fijo tras tocar. */
+@media(hover:none){.sitio-publico .btn:hover:not(:focus-visible){background-size:0 100%}.sitio-publico .curso-tarjeta-detalle:hover:not(:focus-visible){padding-inline:0}.panel-admin .panel-acceso:hover:not(:focus-visible){background:none;padding-inline:0}.sitio-publico .btn:active,.panel-admin .panel-acceso:active{opacity:.75}}
+
+@media(max-width:1100px){
+  .sitio-publico .public-mobile-menu{order:3;margin-left:0}.sitio-publico .header-actions{margin-left:auto}
+  .panel-admin .panel-tarjeta.panel-acceso{padding-block:14px}
+}
+/* Tableta */
+@media(min-width:761px) and (max-width:1100px){
+  .sitio-publico .theme-toggle{min-width:44px;width:44px;padding:0}.theme-toggle span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .sitio-publico .inicio-publico .hero-grid{min-height:480px;gap:36px;padding-left:22px}
+  .sitio-publico .inicio-publico .hero-grid>div:first-child{padding-block:52px}
+  .sitio-publico .inicio-publico .hero-section h1{font-size:clamp(46px,6.6vw,68px)}
+  .sitio-publico .process-list{grid-template-columns:repeat(4,minmax(0,1fr))}.sitio-publico .process-list li{padding-right:18px}
+  /* El último curso de una lista impar ocupa la fila completa. */
+  .catalogo-tarjetas>.curso-tarjeta:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-content:start}
+  .catalogo-tarjetas>.curso-tarjeta:last-child:nth-child(odd)>*{grid-column:2}
+  .catalogo-tarjetas>.curso-tarjeta:last-child:nth-child(odd)>.curso-portada{grid-column:1;grid-row:1/span 8;height:100%;min-height:220px;margin:0;border-radius:var(--r2)}
+  .panel-admin .panel-cabecera{grid-template-columns:auto auto minmax(0,1fr) auto}.panel-admin .panel-cabecera .brand{grid-column:2}.panel-admin .panel-institucion{grid-column:3;grid-row:1;max-width:none}.panel-admin .panel-controles{grid-column:4}
+  .panel-admin .panel-cabecera{position:relative;z-index:20}.panel-admin .panel-menu-contenido{top:calc(100% + 4px);max-height:calc(100dvh - 124px)}
+  .panel-admin .panel-tema-prefijo{display:none}.panel-admin .panel-tema [data-theme-label]{text-transform:capitalize}
+}
+@media(min-width:761px) and (max-width:900px){
+  .panel-admin .panel-accesos{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sitio-publico .curso-introduccion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
+  .sitio-publico .curso-detalle .edicion-datos{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+  .sitio-publico .curso-detalle .edicion-datos dd{font-size:15px}
+  .sitio-publico .aula-indice{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-items:center}
+  .sitio-publico .aula-indice :is(h2,p){grid-column:1;margin:0}.sitio-publico .aula-indice>.btn{grid-column:2;grid-row:1/span 2}
+  .sitio-publico .aula-indice ol{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin:16px 0 0}
+  .aula-indice ol::before{display:none}.aula-indice li{position:relative}.aula-indice li::before{content:"";position:absolute;left:0;right:0;top:7px;height:3px;background:var(--oliva)}
+  .sitio-publico .aula-indice li a{padding:26px 16px 10px 0}.aula-indice li a::before{top:0;margin:0}
+}
+/* Teléfono y plegables */
+@media(max-width:760px){
+  .sitio-publico .section-space,.sitio-publico #beneficios{padding-block:48px}
+  .catalogo-tarjetas{gap:0}
+  .sitio-publico .curso-tarjeta{display:grid;grid-template-columns:76px minmax(0,1fr);column-gap:16px;align-content:start;padding:22px 0 10px;border-top:1px solid var(--line)}
+  .catalogo-tarjetas>.curso-tarjeta:first-child{border-top:0;padding-top:4px}
+  .curso-tarjeta>*{grid-column:2}
+  .sitio-publico .curso-tarjeta>.curso-portada{grid-column:1;grid-row:1/span 8;height:118px;align-self:start;margin:4px 0 0;border-radius:var(--r1)}
+  .sitio-publico .curso-tarjeta h3{font-size:20px;margin:2px 0 4px}
+  .curso-tarjeta .curso-resumen{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-block:8px 12px}
+  .curso-tarjeta .curso-oferta{flex-wrap:wrap;gap:0 12px;padding-bottom:4px}
+  .sitio-publico .curso-tarjeta-detalle{border-top:0;color:var(--pine-teal)}
+  .sitio-publico .catalogo-encabezado{padding-block:32px 30px}
+  .sitio-publico .catalogo-resultados .catalogo-filtros{padding:20px 0 24px;gap:12px;margin-bottom:28px}
+  .catalogo-resultados .catalogo-resultados-cabecera{flex-direction:row;align-items:baseline}
+  .sitio-publico .footer-grid{grid-template-columns:1fr 1fr;gap:20px 24px}.footer-brand-col{grid-column:1/-1}
+  .sitio-publico .public-footer{padding-top:36px}.sitio-publico .footer-bottom{margin-top:20px}
+  .sitio-publico .curso-detalle>.curso-seccion:not(.curso-ediciones){padding-block:24px 0}
+  .sitio-publico .edicion-publica{padding:18px}
+  .panel-admin .panel-cabecera{padding-block:8px;gap:4px 8px}.panel-admin .panel-institucion{border-width:1px 0 0;border-radius:0;padding:6px 2px;margin-top:2px}
+  .panel-admin .panel-tema{min-width:44px;width:44px;padding:0;justify-content:center}.panel-admin .panel-tema>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .panel-admin .panel-encabezado .btn{width:100%}
+  .panel-admin .panel-tabla tr{border-width:1px 0 0;border-radius:0;background:none;padding:14px 0}.panel-admin .panel-tabla tr+tr{margin-top:0}
+}
+@media(min-width:521px) and (max-width:760px){.sitio-publico .curso-tarjeta{grid-template-columns:150px minmax(0,1fr);column-gap:22px}.panel-admin .panel-accesos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:359px){.sitio-publico .curso-detalle .edicion-datos dd{text-align:left}.sitio-publico .curso-detalle .edicion-datos>div{display:block}.sitio-publico .curso-tarjeta{grid-template-columns:48px minmax(0,1fr);column-gap:12px}}
+/* Teléfono en horizontal: la cabecera deja de ocupar altura al desplazarse. */
+@media(max-height:500px){.sitio-publico .public-header{position:relative}.sitio-publico .inicio-publico .hero-grid{min-height:0}.sitio-publico .inicio-publico .hero-grid>div:first-child{padding-block:28px}.sitio-publico .mobile-links{max-height:calc(100dvh - 80px);overflow:auto}}
+/* Los botones de un registro pasan a otra línea en lugar de partir sus palabras. */
+@media(max-width:600px){.sitio-publico .gestion-acciones .btn{flex:1 1 auto;overflow-wrap:normal}}
+@media(max-width:520px){.panel-admin .panel-indicadores-globales{grid-template-columns:repeat(2,minmax(0,1fr))}.panel-admin .panel-indicadores-globales .panel-indicador:nth-child(odd){border-left:0;padding-left:0}}

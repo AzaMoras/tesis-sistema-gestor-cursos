@@ -21,41 +21,6 @@
             </div>
         </section>
 
-        <section class="container section-space" id="modalidades" aria-labelledby="modalidades-titulo">
-            <div class="section-heading">
-                <h2 id="modalidades-titulo">Dos formas de aprender en línea</h2>
-            </div>
-            <div class="feature-grid inicio-modalidades">
-                <x-beneficio icono="book" titulo="Aprendizaje autogestionado">Estudia en línea de forma independiente. Consulta los contenidos disponibles según las fechas y condiciones del curso.</x-beneficio>
-                <x-beneficio icono="users" titulo="Con instructor">Estudia en línea con la orientación que contemple la edición. La disponibilidad de contenidos y los horarios de las sesiones virtuales, cuando se programen, dependen de cada edición.</x-beneficio>
-            </div>
-        </section>
-
-        <section class="container" id="beneficios" aria-labelledby="beneficios-titulo">
-            <div class="section-heading">
-                <h2 id="beneficios-titulo">Ventajas de la formación virtual</h2>
-            </div>
-            <div class="feature-grid">
-                <x-beneficio icono="home" titulo="Sin desplazamientos">Estudia desde un lugar con conexión a internet y un dispositivo compatible.</x-beneficio>
-                <x-beneficio icono="clock" titulo="Organización de tu tiempo">Ten en cuenta las fechas del curso al planificar tu estudio.</x-beneficio>
-                <x-beneficio icono="layers" titulo="Un recorrido claro">Consulta tu inscripción y el acceso al aula desde Mis cursos.</x-beneficio>
-            </div>
-        </section>
-
-        <section class="process-section" id="como-funciona" aria-labelledby="proceso-titulo">
-            <div class="container section-space">
-                <div class="section-heading">
-                    <h2 id="proceso-titulo">Cómo funciona</h2>
-                </div>
-                <ol class="feature-grid process-list" role="list">
-                    <li class="feature-card"><h3>Explora los cursos</h3><p>Revisa los objetivos, requisitos y fechas publicados en el catálogo.</p></li>
-                    <li class="feature-card"><h3>Accede a tu cuenta</h3><p>Inicia sesión o crea una cuenta para inscribirte.</p></li>
-                    <li class="feature-card"><h3>Confirma tu inscripción</h3><p>Elige un grupo gratuito habilitado y confirma tu inscripción si cumples sus requisitos.</p></li>
-                    <li class="feature-card"><h3>Comienza a aprender</h3><p>Cuando el aula esté disponible, ábrela desde Mis cursos para consultar los módulos y sus materiales externos.</p></li>
-                </ol>
-            </div>
-        </section>
-
         <section class="container section-space" id="cursos" aria-labelledby="cursos-titulo">
             <div class="inicio-cursos-cabecera">
                 <div class="section-heading">
@@ -75,6 +40,41 @@
                     <div><h3>Todavía no hay cursos publicados.</h3><p>Vuelve más adelante para conocer la oferta virtual.</p></div>
                 </div>
             @endif
+        </section>
+
+        <section class="container section-space" id="modalidades" aria-labelledby="modalidades-titulo">
+            <div class="section-heading">
+                <h2 id="modalidades-titulo">Dos formas de aprender en línea</h2>
+            </div>
+            <div class="feature-grid inicio-modalidades">
+                <x-beneficio icono="book" titulo="Aprendizaje autogestionado">Estudia en línea de forma independiente. Consulta los contenidos disponibles según las fechas y condiciones del curso.</x-beneficio>
+                <x-beneficio icono="users" titulo="Con instructor">Estudia en línea con la orientación que contemple la edición. La disponibilidad de contenidos y los horarios de las sesiones virtuales, cuando se programen, dependen de cada edición.</x-beneficio>
+            </div>
+        </section>
+
+        <section class="process-section" id="como-funciona" aria-labelledby="proceso-titulo">
+            <div class="container section-space">
+                <div class="section-heading">
+                    <h2 id="proceso-titulo">Cómo funciona</h2>
+                </div>
+                <ol class="feature-grid process-list" role="list">
+                    <li class="feature-card"><h3>Explora los cursos</h3><p>Revisa los objetivos, requisitos y fechas publicados en el catálogo.</p></li>
+                    <li class="feature-card"><h3>Accede a tu cuenta</h3><p>Inicia sesión o crea una cuenta para inscribirte.</p></li>
+                    <li class="feature-card"><h3>Confirma tu inscripción</h3><p>Elige un grupo gratuito habilitado y confirma tu inscripción si cumples sus requisitos.</p></li>
+                    <li class="feature-card"><h3>Comienza a aprender</h3><p>Cuando el aula esté disponible, ábrela desde Mis cursos para consultar los módulos y sus materiales externos.</p></li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="container" id="beneficios" aria-labelledby="beneficios-titulo">
+            <div class="section-heading">
+                <h2 id="beneficios-titulo">Ventajas de la formación virtual</h2>
+            </div>
+            <div class="feature-grid">
+                <x-beneficio icono="home" titulo="Sin desplazamientos">Estudia desde un lugar con conexión a internet y un dispositivo compatible.</x-beneficio>
+                <x-beneficio icono="clock" titulo="Organización de tu tiempo">Ten en cuenta las fechas del curso al planificar tu estudio.</x-beneficio>
+                <x-beneficio icono="layers" titulo="Un recorrido claro">Consulta tu inscripción y el acceso al aula desde Mis cursos.</x-beneficio>
+            </div>
         </section>
 
         <section class="container inicio-contacto" id="contacto" aria-labelledby="contacto-titulo">
