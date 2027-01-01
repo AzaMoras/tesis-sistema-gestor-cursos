@@ -22,13 +22,13 @@ La verificación y la recuperación de contraseña entregan por correo de texto 
 
 ### Versión y configuración de cada entorno
 
-| | Código validado (`41ede30`) | Hostinger, comprobado el 29 de diciembre de 2026 |
+| | Código de la versión `v1.0.0` | Hostinger, comprobado el 31 de diciembre de 2026 |
 | --- | --- | --- |
-| Versión | Integrada en `main` el 31 de diciembre de 2026 | `d73659d` |
-| Migraciones | 51 | 46 |
-| Cómo se verificó | Pruebas automatizadas y ensayos locales aislados | Consulta de solo lectura en el servidor |
+| Versión | `4e4ad6c`. Después solo cambió documentación | `4e4ad6c` |
+| Migraciones | 51 | 51 |
+| Cómo se verificó | Pruebas automatizadas y ensayos locales aislados | Recorridos con cuentas de prueba y revisión del servidor |
 
-Hostinger todavía no incluye las acreditaciones internas, el versionado de actividades, la desactivación de la oferta, los recordatorios de vencimiento, el diseño visual actual ni el esquema normalizado. Sus datos no presentan discrepancias que impidan las migraciones pendientes.
+Las comprobaciones en Hostinger se hicieron con cuentas y cursos de prueba creados para ese fin, sobre `41ede30`. La corrección posterior se comprobó aparte. Demuestran que las funciones operan en el servidor publicado. No miden uso, aprendizaje ni satisfacción de participantes reales. [Estado de la instalación](docs/RELEASE_HOSTINGER.md#estado-de-la-instalación)
 
 | Función | Opción | Docker local | Hostinger |
 | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ Hostinger todavía no incluye las acreditaciones internas, el versionado de acti
 | Lista de espera | `LISTA_ESPERA_ENABLED` | Habilitada | Habilitada |
 | Requisitos documentales | `REQUISITOS_DOCUMENTALES_ENABLED` | Habilitados | Habilitados |
 
-La tabla describe las dos instalaciones operativas. En Hostinger se comprobaron la configuración efectiva y la ejecución de las tareas programadas el 26 de diciembre. Quedan por comprobar allí los recorridos completos de la lista de espera y de los requisitos documentales, y la entrega de correo por el trabajador. Una instalación nueva parte con estas cuatro opciones desactivadas por defecto y las habilita en su configuración privada. Docker local entrega el correo a Mailpit. Hostinger usa Brevo para el correo transaccional. La recuperación y las invitaciones usan el trabajador de la cola `mail`.
+La tabla describe las dos instalaciones operativas. En Hostinger se comprobaron el 31 de diciembre de 2026 los recorridos de las cuatro funciones, la entrega de correo real y la ejecución de las tareas programadas. Una instalación nueva parte con estas cuatro opciones desactivadas por defecto y las habilita en su configuración privada. Docker local entrega el correo a Mailpit. Hostinger usa Brevo para el correo transaccional. La recuperación y las invitaciones usan el trabajador de la cola `mail`.
 
 ## Roles y acceso
 
@@ -141,11 +141,11 @@ docker run --rm --network none -e "APP_KEY=$aulaTestKey" -e APP_ENV=testing -e D
     php vendor/bin/phpunit --display-warnings --do-not-cache-result
 ```
 
-La suite registró `OK (720 tests, 7577 assertions)` el 31 de diciembre de 2026 sobre el código integrado en `41ede30`, con PHP 8.4.29 y SQLite en memoria. La versión desplegada, `d73659d`, había registrado `OK (619 tests, 5873 assertions)`.
+La suite registró `OK (728 tests, 7650 assertions)` el 31 de diciembre de 2026 sobre el código de `4e4ad6c`, con PHP 8.4.29 y SQLite en memoria.
 
-Ese mismo día se instaló `41ede30` desde un clon nuevo con Docker y MariaDB 11.8.9. Se aplicaron las 51 migraciones y los dos seeders, los datos se conservaron al recrear todos los contenedores, un respaldo se restauró sin diferencias en otra instancia y once escenarios de solicitudes simultáneas respetaron los cupos y no duplicaron registros. Son comprobaciones locales, no de producción. [Resultados](docs/DOCKER.md#validación-de-la-versión-41ede30)
+Ese mismo día se instaló `41ede30`, la versión anterior a la última corrección, desde un clon nuevo con Docker y MariaDB 11.8.9. Se aplicaron las 51 migraciones y los dos seeders, los datos se conservaron al recrear todos los contenedores, un respaldo se restauró sin diferencias en otra instancia y once escenarios de solicitudes simultáneas respetaron los cupos y no duplicaron registros. Son comprobaciones locales, no de producción. `4e4ad6c` solo añade la corrección de las ediciones con mínimos vacíos, comprobada aparte con MariaDB. [Resultados](docs/DOCKER.md#validación-de-la-versión-41ede30)
 
-`composer audit` y `npm audit` no mostraron avisos de seguridad en las dependencias de `41ede30` el 31 de diciembre de 2026. [Auditorías y correcciones](docs/DEPENDENCIAS_SEGURIDAD.md)
+`composer audit` y `npm audit` no mostraron avisos de seguridad en las dependencias de `4e4ad6c` el 31 de diciembre de 2026. [Auditorías y correcciones](docs/DEPENDENCIAS_SEGURIDAD.md)
 
 La compatibilidad con MariaDB, la concurrencia y la entrega real de correo se comprueban con sus procedimientos específicos. [Pruebas y aislamiento](tests/README.md) · [Compatibilidad MariaDB](docs/DOCKER.md#prueba-de-compatibilidad-de-mariadb)
 

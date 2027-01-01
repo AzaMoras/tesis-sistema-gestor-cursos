@@ -109,4 +109,6 @@ Se auditaron los archivos `composer.lock` y `package-lock.json` de `41ede30`, la
 | `npm audit` | Sin avisos |
 | `npm audit --omit=dev` | Sin avisos |
 
-Se usaron Composer 2.10.3 y npm 11.19.0. El resultado corresponde a la fecha de la consulta: hay que repetirla el día del despliegue. Hostinger conserva las dependencias de `d73659d`, con los avisos descritos en las revisiones anteriores, hasta que se actualice.
+Se usaron Composer 2.10.3 y npm 11.19.0. El resultado corresponde a la fecha de la consulta.
+
+La versión publicada, `4e4ad6c`, tiene los mismos archivos de dependencias. Las auditorías se repitieron ese mismo día y no hubo avisos. Hostinger usa estas dependencias desde el 31 de diciembre de 2026.
