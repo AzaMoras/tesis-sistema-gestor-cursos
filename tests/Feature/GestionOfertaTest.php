@@ -17,6 +17,7 @@ use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ServiceTestCase;
 
 class GestionOfertaTest extends ServiceTestCase
@@ -43,6 +44,48 @@ class GestionOfertaTest extends ServiceTestCase
             'ediciones' => ['curso_id' => $this->grupo->edicion->curso_id, 'clave' => 'ED-01', 'modalidad' => 'autogestionado', 'fecha_inicio' => '2026-11-20', 'fecha_fin' => '2026-12-20', 'precio' => '0.00', 'moneda' => 'MXN'],
             'grupos' => ['edicion_id' => $this->grupo->edicion_id, 'codigo' => 'G-01', 'cupo_maximo' => 10],
         };
+    }
+
+    #[DataProvider('minimosDeEdicion')]
+    public function test_edicion_conserva_los_minimos_validos_y_completa_los_vacios(array $minimos, string $calificacion, string $asistencia): void
+    {
+        $datos = ['modalidad' => 'acompanada'] + $this->datos('ediciones');
+        $this->post($this->url('ediciones'), $minimos + $datos)->assertSessionHasNoErrors()->assertRedirect();
+        $creada = Edicion::query()->where('clave', 'ED-01')->sole();
+        self::assertSame([$calificacion, $asistencia], [$creada->calificacion_minima, $creada->asistencia_minima]);
+
+        $this->post($this->url('ediciones'), ['clave' => 'ED-02', 'calificacion_minima' => '85.5', 'asistencia_minima' => '60'] + $datos)->assertSessionHasNoErrors();
+        $editada = Edicion::query()->where('clave', 'ED-02')->sole();
+        $this->put($this->url('ediciones', '/'.$editada->id), $minimos + ['clave' => 'ED-02'] + $datos)->assertSessionHasNoErrors()->assertRedirect();
+        $editada->refresh();
+        $esperado = $minimos === [] ? ['85.50', '60.00'] : [$calificacion, $asistencia];
+        self::assertSame($esperado, [$editada->calificacion_minima, $editada->asistencia_minima]);
+    }
+
+    public static function minimosDeEdicion(): array
+    {
+        return [
+            'ambos vacíos' => [['calificacion_minima' => '', 'asistencia_minima' => ''], '70.00', '0.00'],
+            'calificación vacía' => [['calificacion_minima' => '', 'asistencia_minima' => '80'], '70.00', '80.00'],
+            'asistencia vacía' => [['calificacion_minima' => '90', 'asistencia_minima' => ''], '90.00', '0.00'],
+            'ambos en cero' => [['calificacion_minima' => '0', 'asistencia_minima' => '0'], '0.00', '0.00'],
+            'valores máximos' => [['calificacion_minima' => '100', 'asistencia_minima' => '100'], '100.00', '100.00'],
+            'decimales' => [['calificacion_minima' => '72.25', 'asistencia_minima' => '0.5'], '72.25', '0.50'],
+            'campos no enviados' => [[], '70.00', '0.00'],
+        ];
+    }
+
+    public function test_edicion_rechaza_minimos_invalidos_sin_guardar(): void
+    {
+        $datos = ['modalidad' => 'acompanada'] + $this->datos('ediciones');
+        foreach (['calificacion_minima', 'asistencia_minima'] as $campo) {
+            foreach (['-1', '100.01', '70.123', 'setenta', ['70']] as $valor) {
+                $this->post($this->url('ediciones'), [$campo => $valor] + $datos)->assertSessionHasErrors($campo);
+            }
+        }
+        $this->post($this->url('ediciones'), ['modalidad' => 'autogestionado', 'asistencia_minima' => '10'] + $datos)->assertSessionHasErrors('asistencia_minima');
+        $this->assertDatabaseMissing('ediciones', ['clave' => 'ED-01']);
+        $this->assertDatabaseCount('bitacora', 0);
     }
 
     public function test_creacion_edicion_relaciones_y_pantallas_de_los_cuatro_recursos(): void
