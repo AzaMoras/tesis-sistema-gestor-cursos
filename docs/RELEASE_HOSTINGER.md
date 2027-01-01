@@ -6,22 +6,46 @@ Esta guía cubre la actualización de [aulaverde.tech](https://aulaverde.tech) y
 
 | Aspecto | Dato | Cómo se conoce |
 | --- | --- | --- |
-| Versión desplegada | Código `d73659d`, MariaDB 11.8.9 | Consulta en el servidor, 29 de diciembre de 2026 |
-| Servicios | `app`, `nginx`, `db`, `scheduler` y `mail-worker`, activos | Consulta en el servidor, 29 de diciembre de 2026 |
-| Migraciones | 46 | Consulta en el servidor, 29 de diciembre de 2026, 10:19 UTC |
-| Datos previos a la actualización | Cero discrepancias en cursos, actividades e invitaciones | Consulta en el servidor, 29 de diciembre de 2026, 10:19 UTC |
+| Versión desplegada | Código `4e4ad6c`, MariaDB 11.8.9 | Despliegue del 31 de diciembre de 2026 |
+| Servicios | `app`, `nginx`, `db`, `scheduler` y `mail-worker`, activos | Revisión del servidor, 31 de diciembre de 2026 |
+| Migraciones | 51 | Revisión del servidor, 31 de diciembre de 2026 |
+| Publicaciones | `41ede30`, de 46 a 51 migraciones, con 27 segundos sin servicio. Después `4e4ad6c`, sin migraciones, con una interrupción menor de 5 segundos | Despliegues del 31 de diciembre de 2026 |
 | Archivos de Compose | `app`, `nginx`, `scheduler` y `mail-worker` usan `compose.rc.2.yaml`. `db` se creó con `compose.prod.yaml` | Consulta en el servidor, 29 de diciembre de 2026 |
-| Dirección de origen | IPv4 llega con una dirección distinta de la de Docker. IPv6 llega con la puerta de enlace de Docker, por lo que se retiró el registro AAAA como medida provisional. La corrección está en `main`, sin aplicar. [Issue #70](DESPLIEGUE_PRODUCCION.md#ip-de-origen-y-límites) | Pruebas controladas en el servidor, 29 de diciembre de 2026 |
+| Dirección de origen | IPv4 llega con una dirección distinta de la de Docker. IPv6 llega con la puerta de enlace de Docker, por lo que se retiró el registro AAAA como medida provisional. La configuración para IPv6 está en `main`, sin activar. [Issue #70](DESPLIEGUE_PRODUCCION.md#ip-de-origen-y-límites) | Pruebas controladas en el servidor, 29 de diciembre de 2026 |
 | Funciones habilitadas | Verificación de correo, pagos simulados, lista de espera y requisitos documentales | Consulta en el servidor, 26 de diciembre de 2026 |
-| Tareas programadas | Las dos tareas se ejecutan con su frecuencia prevista | Consulta en el servidor, 26 de diciembre de 2026 |
+| Tareas programadas | `recuperacion:limpiar`, `lista-espera:procesar` y `vigencia:recordar` se ejecutan con su frecuencia prevista | Registros del servidor, 31 de diciembre de 2026 |
 | Registro público | `GET /register` responde 200 | Consulta pública, 29 de diciembre de 2026 |
-| Actualización a 51 migraciones | **No aplicada.** Ensayada en local con datos ficticios, incluida la reversión, y en el servidor con una copia de producción, en un proyecto aislado | Ensayos con `3120304`, 29 de diciembre de 2026 |
+| Certificado | Renovación con `webroot` y recarga de Nginx. Simulacro correcto. Vence el 18 de marzo de 2027 | Revisión del servidor, 31 de diciembre de 2026 |
 
-Falta comprobar en producción los recorridos de lista de espera y de requisitos documentales, la recuperación de contraseña con un correo real y el acceso con los cinco roles.
+### Comprobaciones en producción
+
+Se hicieron el 31 de diciembre de 2026 sobre `41ede30`, con cuentas y cursos de prueba. **No son resultados de participantes reales.** El código `4e4ad6c` solo cambia el guardado de ediciones con mínimos vacíos.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Acceso y permisos de los cinco roles y del visitante | 48 comprobaciones correctas |
+| Correo real | Verificación y recuperación correctas. La contraseña anterior quedó rechazada |
+| Inscripción gratuita, aula, evaluación y constancia | Correctas. La constancia se deniega antes de acreditar |
+| Requisito documental y pago simulado | Correctos, sin cargo monetario |
+| Lista de espera y cancelación | Correctas |
+| Aviso de vencimiento | Creado por la tarea programada |
+| Datos anteriores | Ningún registro de negocio cambió |
+| Ediciones con mínimos vacíos, sobre `4e4ad6c` | Correctas, en una transacción que se deshizo |
+
+Los recorridos de inscripción a cancelación suman 79 comprobaciones. Los cursos de prueba quedaron desactivados. Sus dos inscripciones confirmadas, dos canceladas, un pago simulado y una constancia permanecen como historial y cuentan en los reportes.
+
+Límites de estas comprobaciones:
+
+- Producción tiene una sola institución. La separación entre instituciones se comprobó en las pruebas automatizadas.
+- El instructor publicó una actividad. La entrega la calificó el administrador.
+- El respaldo se restauró en un entorno aislado del mismo servidor, no en otro equipo.
+- La primera renovación real del certificado se espera en febrero de 2027.
 
 ## Actualización de la instalación existente
 
-La actualización de `d73659d` a `main` añade cinco migraciones y no cambia las variables de entorno. `compose.prod.yaml` y `nginx/production.conf` solo cambian para admitir IPv6. Durante la actualización se conservan los archivos del servidor. [IPv6 se activa después, por separado](DESPLIEGUE_PRODUCCION.md#activar-ipv6-en-una-instalación-existente).
+Este procedimiento describe la actualización de `d73659d` a una versión con 51 migraciones, **ya ejecutada el 31 de diciembre de 2026**. Se conserva como referencia para una instalación anterior. Añade cinco migraciones y no cambia las variables de entorno. `compose.prod.yaml` y `nginx/production.conf` solo cambian para admitir IPv6. Durante la actualización se conservan los archivos del servidor. [IPv6 se activa después, por separado](DESPLIEGUE_PRODUCCION.md#activar-ipv6-en-una-instalación-existente).
+
+Para una versión sin migraciones nuevas, construye las imágenes (paso 3), haz el [respaldo](#respaldo), cambia `AULA_RELEASE` y recrea primero `app` y después `nginx`, `scheduler` y `mail-worker`. En ese caso, volver atrás solo exige recuperar la etiqueta anterior.
 
 > **El código anterior no funciona con el esquema nuevo.** La primera migración elimina `cursos.institucion_id`. Después de migrar, volver atrás exige restaurar el respaldo junto con las imágenes anteriores. Cambiar solo la etiqueta no basta.
 

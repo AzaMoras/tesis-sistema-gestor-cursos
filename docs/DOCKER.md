@@ -487,4 +487,17 @@ El 29 de diciembre, con `3120304`, se ejecutaron además las órdenes de la
 [guía de Hostinger](RELEASE_HOSTINGER.md) en una réplica local de la versión
 desplegada: respaldo, actualización de 46 a 51 migraciones y vuelta a `d73659d`.
 La base recuperada fue idéntica a la anterior. Las migraciones no han cambiado
-desde entonces. La actualización de producción corresponde a la Issue #48.
+desde entonces. Producción se actualizó el 31 de diciembre (Issue #48): consulta el
+[estado de la instalación](RELEASE_HOSTINGER.md#estado-de-la-instalación).
+
+#### Corrección posterior: 4e4ad6c
+
+El PR #98 corrige el error 500 al guardar una edición con la calificación mínima
+o la asistencia mínima vacías. Cambia un servicio y sus pruebas. No se repitieron
+las comprobaciones de la tabla anterior, porque no dependen de ese cambio.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Suite completa | `OK (728 tests, 7650 assertions)` en la imagen `runtime`, con SQLite en memoria |
+| Crear y editar por HTTP con MariaDB 11.8.9 | 10 casos correctos: vacíos, 0, 100, decimales y valores rechazados. Con `41ede30` fallaban 4 |
+| Crear y publicar en Edge | 6 comprobaciones correctas |
