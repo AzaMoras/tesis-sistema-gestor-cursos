@@ -251,6 +251,12 @@ class GestionOfertaService
             if ($valores['modalidad'] !== 'acompanada' && ($valores['asistencia_minima'] ?? null) > 0) {
                 $this->error('asistencia_minima', 'Solo las ediciones acompañadas pueden exigir asistencia.');
             }
+            // Vacío equivale al predeterminado de la columna, que no admite nulos; el 0 se conserva.
+            foreach (['calificacion_minima' => 70, 'asistencia_minima' => 0] as $campo => $predeterminado) {
+                if (array_key_exists($campo, $valores)) {
+                    $valores[$campo] ??= $predeterminado;
+                }
+            }
             $valores = $this->validarFechasEdicion($valores, $original instanceof Edicion && $original->exists ? $original : null, $abrir);
         }
         if ($tipo === 'ediciones' && ! $this->consulta('cursos', $institucion)
